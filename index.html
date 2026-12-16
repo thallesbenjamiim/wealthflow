@@ -221,6 +221,10 @@
               <div class="mc-label">Investido do seu bolso</div>
               <div class="hero-invested mval" id="hero-invested">—</div>
             </div>
+            <button type="button" class="hero-div" id="hero-div" onclick="abrirDividendos()" hidden>
+              <span class="mc-label"><span id="hero-div-rotulo"></span> <svg class="i" width="12" height="12" aria-hidden="true"><use href="#i-chevron"/></svg></span>
+              <span class="hero-invested" id="hero-div-valor"></span>
+            </button>
           </div>
         </div>
 
@@ -332,10 +336,11 @@
           <div class="section-title">Análise da carteira <span class="stag" id="analysis-date"></span></div>
           <div id="analysis-text" class="prose"></div>
         </div>
-        <div class="card wallet-card">
+        <div class="card wallet-card" id="div-card">
           <div class="section-title">Dividendos <span class="stag">renda passiva</span></div>
+          <div id="div-evolucao"></div>
           <div class="div-stats" id="div-stats"></div>
-          <details class="explica"><summary>Como é calculado</summary><div id="div-note"></div></details>
+          <details class="explica"><summary>Como é calculado e valores por mês</summary><div id="div-note"></div><div class="tax-wrap" id="div-tabela"></div></details>
         </div>
         <div class="card wallet-card">
           <div class="flex-between stack-mobile">
@@ -646,6 +651,7 @@
 <script src="js/dados.js"></script>
 <script src="js/carteira.js"></script>
 <script src="js/evolucao.js"></script>
+<script src="js/dividendos.js"></script>
 <script src="js/ia.js"></script>
 <script src="js/alertas.js"></script>
 <script src="js/aportes.js"></script>

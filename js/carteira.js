@@ -208,6 +208,8 @@ async function updateDashboard(cambio) {
     mostrarEstadoDados();
   }
 
+  mostrarDividendosNoInicio(invDocs, rate);
+
   // ── 2. META (meta editável no Perfil, em reais, convertida dinamicamente pela cotação do dia) ──
   const goalTargetEur = GOAL_TARGET_BRL / rate;
   const pct = (totalEur / goalTargetEur) * 100;
@@ -464,8 +466,8 @@ async function renderWallet(rate) {
   // ── Painel de dividendos ──
   const divStats = document.getElementById('div-stats');
   if (divStats) {
-    const mesAtual = currentMonthKey();
-    const esteMes = (invDocs || []).filter(d => d.ativo === 'Dividendo' && monthKeyOf(d.data) === mesAtual).reduce((s, d) => s + (d.moeda === 'EUR' ? parseFloat(d.valor) * rate : parseFloat(d.valor)), 0);
+    renderDividendos(invDocs, rate);
+    const media = invDocs ? mediaDividendos(invDocs, rate) : null;
 
     // Estimativa real: último dividendo por cota de fato pago por cada ativo que distribui (FIIs do Brasil)
     const estimativas = ATIVOS_DIVIDENDOS.map(a => {
@@ -477,15 +479,15 @@ async function renderWallet(rate) {
     const yoc = invFiis > 0 ? (estMensal * 12 / invFiis) * 100 : 0;
 
     divStats.innerHTML = `
-      <div class="ws-tile"><div class="ws-label">Total recebido</div><div class="ws-value mval">R$${fmtNum(portfolioData.dividendos)}</div></div>
-      <div class="ws-tile"><div class="ws-label">Este mês</div><div class="ws-value mval">${invDocs ? 'R$' + fmtNum(esteMes) : '—'}</div></div>
+      <div class="ws-tile"><div class="ws-label">Total já ganho</div><div class="ws-value mval">R$${fmtNum(portfolioData.dividendos)}</div></div>
+      <div class="ws-tile"><div class="ws-label">Média por mês</div><div class="ws-value mval">${media !== null ? 'R$' + fmtNum(media) : '—'}</div></div>
       <div class="ws-tile"><div class="ws-label">Próximo dividendo (estimado)</div><div class="ws-value mval">R$${fmtNum(estMensal)}</div></div>
       <div class="ws-tile"><div class="ws-label">Yield on cost (a.a.)</div><div class="ws-value mval">${invDocs ? yoc.toFixed(1).replace('.', ',') + '%' : '—'}</div></div>`;
     const divNote = document.getElementById('div-note');
     if (divNote) {
       const partes = estimativas.filter(e => e.cotas > 0)
         .map(e => `${e.a.id}: R$${fmtCota(e.porCota)}/cota × ${fmtNum(e.cotas, 0)} = R$${fmtNum(e.est)}`);
-      divNote.textContent = (partes.length ? partes.join(' · ') + '. ' : '') + 'Baseado no último dividendo real pago por cada FII (Yahoo Finance/B3), só Brasil — VWCE e EUNA são Acc e não distribuem. Registre cada dividendo recebido em "Registrar Aporte" → Dividendo para o total real crescer.';
+      divNote.textContent = (partes.length ? partes.join(' · ') + '. ' : '') + 'Baseado no último dividendo real pago por cada FII (Yahoo Finance/B3), só Brasil — VWCE e EUNA são Acc e não distribuem. Registre cada dividendo recebido em "Registrar Aporte" → Dividendo para o total real crescer. Cada registro conta no mês em que foi feito, e a média não inclui o mês ainda incompleto. A parte que veio de ter mais cotas é uma estimativa.';
     }
   }
 
