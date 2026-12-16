@@ -3,6 +3,19 @@
 // O app acompanha a carteira, não diz o que fazer: aqui entram só os lembretes do que falta
 // registrar (contam no sino) e avisos informativos (não contam). O 60/40 aparece no selo do Início.
 
+// Cotas de um FII que dão direito ao dividendo DESTE mês: quem compra a partir da "data ex" só recebe
+// no mês seguinte. A data vem do Yahoo; se ele ainda mostra a do mês passado, vale o dia 1º (os FIIs
+// da lista ficam ex no primeiro dia útil do mês). Usa a data com que a compra foi registrada.
+function cotasComDireito(a, docs, mesKey) {
+  const total = portfolioData[a.key + '_cotas'] || 0;
+  const dataEx = divPerShare[a.key + 'Date'];
+  const ex = dataLocalDe(dataEx && dataEx.slice(0, 7) === mesKey ? dataEx : mesKey + '-01');
+  const novas = (docs || [])
+    .filter(d => d.ativo === a.id && d.tipo !== 'ajuste' && dataLocalDe(d.data) >= ex)
+    .reduce((s, d) => s + (parseFloat(d.qtd) || 0), 0);
+  return { cotas: Math.max(0, total - novas), novas: Math.min(total, novas) };
+}
+
 // ─────────────────────────────────────────
 // ALERTAS
 // ─────────────────────────────────────────
@@ -25,29 +38,34 @@ async function renderAlertas() {
   }
 
   // Dividendos do mês: os três FIIs pagam dia 14 ou 15 (confirmado pelo Thales). O aviso aparece
-  // do dia 11 em diante, com o total estimado (último dividendo por cota × cotas), e some quando
+  // do dia 11 em diante, com o total estimado (último dividendo por cota × cotas com direito), e some quando
   // os dividendos do mês forem registrados — se registrar só parte, mostra quanto ainda falta.
   // O valor real costuma variar um pouco do estimado: o botão "Já registrei tudo" dispensa o aviso no mês
   let dispensado = null;
   try { dispensado = localStorage.getItem('wf_div_ok'); } catch {}
   if (docs && diaHoje >= 11 && dispensado !== mesKey) {
-    const fiis = ATIVOS_DIVIDENDOS.map(a => [a.id, a.key])
-      .map(([nome, k]) => ({ nome, cotas: portfolioData[k + '_cotas'] || 0, porCota: divPerShare[k] || 0 }))
+    const fiis = ATIVOS_DIVIDENDOS
+      .map(a => ({ nome: a.id, porCota: divPerShare[a.key] || 0, ...cotasComDireito(a, docs, mesKey) }))
       .filter(f => f.cotas > 0 && f.porCota > 0);
+    // Compras recentes que ficaram fora da conta (mesmo de um FII que ainda não paga nada este mês)
+    const recentes = ATIVOS_DIVIDENDOS
+      .map(a => ({ nome: a.id, ...cotasComDireito(a, docs, mesKey) }))
+      .filter(f => f.novas > 0)
+      .map(f => `${fmtNum(f.novas, 0)} de ${f.nome}`).join(', ');
     const estimado = fiis.reduce((s, f) => s + f.cotas * f.porCota, 0);
     const registrado = (docs || [])
       .filter(d => d.ativo === 'Dividendo' && monthKeyOf(d.data) === mesKey)
       .reduce((s, d) => s + (parseFloat(d.valor) || 0) * (d.moeda === 'EUR' ? rate : 1), 0);
     const falta = estimado - registrado;
     if (estimado > 0 && falta > estimado * 0.05) {
-      const detalhe = fiis.map(f => `${f.nome}: R$${fmtNum(f.porCota)} × ${fmtNum(f.cotas, 0)} = R$${fmtNum(f.cotas * f.porCota)}`).join(' · ');
+      const detalhe = fiis.map(f => `${f.nome}: R$${f.porCota.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} ×${fmtNum(f.cotas, 0)} = R$${fmtNum(f.cotas * f.porCota)}`).join(' · ');
       const antes = diaHoje < 14;
       lembretes.push({
         type: 'green', icon: 'coins',
         title: registrado > 0
           ? `Dividendos do mês: faltam ~R$${fmtNum(falta)} para registrar`
           : (antes ? `Dividendos caem dia 14–15: ~R$${fmtNum(estimado)}` : `Dividendos do mês: ~R$${fmtNum(estimado)} para registrar`),
-        desc: `${detalhe}.${registrado > 0 ? ` Já registrado: R$${fmtNum(registrado)}.` : ''} Estimativa pelo último dividendo pago por cada FII. Quando cair no Nubank, registre em Registrar aporte → Dividendo.`,
+        desc: `${detalhe}.${recentes ? ` Fora da conta: cotas compradas neste mês (${recentes}), que só recebem no mês que vem.` : ''}${registrado > 0 ? ` Já registrado: R$${fmtNum(registrado)}.` : ''} Estimativa pelo último dividendo pago por cada FII. Quando cair no Nubank, registre em Registrar aporte → Dividendo.`,
         botao: registrado > 0 ? { texto: 'Já registrei tudo', acao: 'dispensarAvisoDividendos()' } : null
       });
     }
