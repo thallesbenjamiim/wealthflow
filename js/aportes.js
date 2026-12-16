@@ -374,7 +374,8 @@ async function loadPortfolio(perfil) {
       [snap, docs] = await Promise.all([
         getDoc(doc(db, 'portfolio', 'main')),
         buscarAportes().catch(e => { console.error('aportes:', e); return TEST_MODE ? [] : null; }),
-        perfil
+        perfil,
+        buscarPatrimonio()
       ]);
     } while (versao !== _aportesVersao);
     guardarAportes(docs);
@@ -458,7 +459,7 @@ let historicoFilter = 'total';
 function populateHistoricoFilter(allDocs) {
   const sel = document.getElementById('historico-filter');
   if (!sel) return;
-  const current = sel.value || historicoFilter;
+  const current = historicoFilter;
   sel.innerHTML = '<option value="total">Todos os ativos</option>';
   const assets = [...new Set(allDocs.map(d => d.ativo))].sort();
   assets.forEach(a => {
@@ -473,6 +474,13 @@ function populateHistoricoFilter(allDocs) {
 function onHistoricoFilterChange() {
   historicoFilter = document.getElementById('historico-filter').value;
   loadHistorico();
+}
+
+// Da Carteira para o histórico, já filtrado no ativo
+function verNoHistorico(ativo) {
+  historicoFilter = ativo;
+  showPage('aportar');
+  document.getElementById('historicoList').closest('.card, .form-section')?.scrollIntoView({ block: 'start' });
 }
 
 // Registros que estão na lista da tela (com id do documento)

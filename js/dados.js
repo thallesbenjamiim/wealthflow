@@ -42,6 +42,20 @@ function guardarAportes(docs) {
   else _aportesFalhouEm = Date.now();
 }
 
+// Valor da carteira guardado uma vez por dia pelo servidor (api/cron-notify.js): [{ dia, eur }], em ordem.
+// O app só lê. Se a leitura falhar, continua com o que já tinha — o gráfico não é essencial.
+let _patrimonio = [];
+async function buscarPatrimonio() {
+  try {
+    const { collection, getDocsFromServer } = window._dbFns;
+    const snap = await getDocsFromServer(collection(window._db, 'patrimonio'));
+    _patrimonio = snap.docs.flatMap(d => Object.entries(d.data().dias || {}))
+      .filter(([, v]) => v && v.eur > 0)
+      .map(([dia, v]) => ({ dia, eur: v.eur }))
+      .sort((a, b) => a.dia < b.dia ? -1 : 1);
+  } catch (e) { console.error('patrimônio:', e); }
+}
+
 // Chamar depois de qualquer gravação no histórico
 function invalidarAportes() {
   _aportesVersao++;
@@ -91,6 +105,7 @@ function restaurarUltimosNumeros() {
     refreshDerivedFromProfile();
     portfolioData = { ...CARTEIRA_BASE, ...u.carteira };
     _aportes = u.aportes;
+    if (Array.isArray(u.patrimonio)) _patrimonio = u.patrimonio;
     if (!btcPriceEur && u.btc) btcPriceEur = u.btc;
     portfolioLoaded = true;
     ultimosNumerosEm = u.em;
@@ -112,7 +127,7 @@ function salvarUltimosNumeros() {
   try {
     localStorage.setItem(ULTIMOS_KEY, JSON.stringify({
       v: ULTIMOS_VERSAO, em: Date.now(), perfil: profileData, carteira: portfolioData,
-      aportes: _aportes, cotacoes: lastMarketData, btc: btcPriceEur
+      aportes: _aportes, patrimonio: _patrimonio, cotacoes: lastMarketData, btc: btcPriceEur
     }));
   } catch {}
 }

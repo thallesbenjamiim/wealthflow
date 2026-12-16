@@ -347,6 +347,7 @@ function showPage(id) {
   if (mt) mt.textContent = pageTitles[id][0];
   const content = document.querySelector('.content');
   if (content) content.scrollTop = 0;
+  if (id === 'dashboard' && portfolioLoaded && cotacoesProntas) renderEvolution(_lastTotalEur); // na largura certa da tela
   if (id === 'agentes') initAgents();
   if (id === 'aportar') {
     loadHistorico(); renderAporteGuide();

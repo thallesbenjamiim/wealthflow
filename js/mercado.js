@@ -58,6 +58,7 @@ function selicLabel() {
 
 // Última cotação conhecida do Bitcoin. A tela usa a que tiver; a nova é buscada por trás.
 let btcPriceEur = null;
+let btcVariacao24h = null; // fração (0.01 = +1% em 24h)
 let _btcEm = 0, _btcFalhouEm = 0, _btcBusca = null;
 const btcAoVivo = () => Date.now() - _btcEm < 10 * 60 * 1000;
 
@@ -66,10 +67,12 @@ function atualizarBTC() {
   if (!_btcBusca) {
     _btcBusca = (async () => {
       try {
-        const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=eur', { signal: AbortSignal.timeout(5000) });
-        const price = r.ok ? (await r.json())?.bitcoin?.eur : null;
+        const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=eur&include_24hr_change=true', { signal: AbortSignal.timeout(5000) });
+        const btc = r.ok ? (await r.json())?.bitcoin : null;
+        const price = btc?.eur;
         if (!(price > 0)) throw new Error('sem dados');
         btcPriceEur = price;
+        btcVariacao24h = Number.isFinite(btc.eur_24h_change) ? btc.eur_24h_change / 100 : null;
         _btcEm = Date.now();
         return price;
       } catch {

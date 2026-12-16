@@ -58,8 +58,49 @@ function ehAporte(d) {
   return !!d && d.tipo !== 'ajuste' && !NAO_E_APORTE.includes(d.ativo);
 }
 
+// ── Contas da carteira, as mesmas no app e no registro diário do servidor (api/_lib/patrimonio.js) ──
+const ASSET_CURRENCY = { ...Object.fromEntries(ATIVOS.map(a => [a.id, a.moeda])), 'IPCA+':'BRL', 'Selic':'BRL', 'Caixinha':'BRL', 'Dividendo':'BRL', 'Bitcoin':'EUR', 'Reserva':'EUR' };
+
+// Quanto a carteira p vale em € (sem a Reserva): os valores dos ativos já devem estar com a cotação
+function valorDaCarteiraEur(p, rate, btcEur) {
+  const soma = lista => lista.reduce((s, a) => s + (p[a.key] || 0), 0);
+  const ipca = p.ipca_mercado != null ? p.ipca_mercado : (p.ipca || 0);
+  return (soma(ATIVOS_BR) + ipca + (p.selic || 0)) / rate + soma(ATIVOS_INTL)
+    + (btcEur ? (p.bitcoin || 0) * btcEur : (p.bitcoin_invested_eur || 0));
+}
+
+// Soma o valor aportado por ativo, na moeda nativa de cada um
+function investidoPorAtivo(docs, p, rate) {
+  const inv = {};
+  (docs || []).forEach(d => {
+    if (d.ativo === 'Dividendo') return; // dividendo é renda, não custo
+    const cur = ASSET_CURRENCY[d.ativo] || 'EUR';
+    let v = parseFloat(d.valor) || 0;
+    if (d.moeda === 'EUR' && cur === 'BRL') v *= rate;
+    if (d.moeda === 'BRL' && cur === 'EUR') v /= rate;
+    inv[d.ativo] = (inv[d.ativo] || 0) + v;
+  });
+  // Bitcoin: compras antigas (pré-app) vivem em bitcoin_invested_eur, que já acumula as novas também
+  if (p.bitcoin_invested_eur) inv['Bitcoin'] = p.bitcoin_invested_eur;
+  return inv;
+}
+
+// Total tirado do bolso, em €: soma do que foi aportado em cada ativo MENOS os dividendos
+// recebidos: dividendo reinvestido é dinheiro que a carteira gerou, não que saiu do bolso.
+// (Se o dividendo não foi reinvestido, a conta dá no mesmo: valor + dividendos − aportado.)
+// A Caixinha fica fora: ela é controlada fora do app e o dinheiro só conta quando vira a
+// compra de um ativo. Registros antigos de depósito na Caixinha são ignorados.
+function totalDoBolsoEur(inv, p, rate) {
+  let total = 0;
+  Object.entries(inv).forEach(([ativo, v]) => {
+    if (ativo === 'Caixinha' || ativo === 'Reserva') return;
+    total += ASSET_CURRENCY[ativo] === 'BRL' ? v / rate : v;
+  });
+  return total - (p.dividendos || 0) / rate;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { ATIVOS, ATIVO_POR_ID, ATIVOS_BR, ATIVOS_INTL, ATIVOS_DIVIDENDOS, ehAporte };
+  module.exports = { ATIVOS, ATIVO_POR_ID, ATIVOS_BR, ATIVOS_INTL, ATIVOS_DIVIDENDOS, ehAporte, valorDaCarteiraEur, investidoPorAtivo, totalDoBolsoEur };
 }
 
 // Navegador: coloca os ativos no formulário de aporte — os do Brasil antes do Tesouro IPCA+,

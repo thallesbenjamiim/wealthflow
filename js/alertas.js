@@ -58,7 +58,7 @@ async function renderAlertas() {
       .reduce((s, d) => s + (parseFloat(d.valor) || 0) * (d.moeda === 'EUR' ? rate : 1), 0);
     const falta = estimado - registrado;
     if (estimado > 0 && falta > estimado * 0.05) {
-      const detalhe = fiis.map(f => `${f.nome}: R$${f.porCota.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} ×${fmtNum(f.cotas, 0)} = R$${fmtNum(f.cotas * f.porCota)}`).join(' · ');
+      const detalhe = fiis.map(f => `${f.nome}: R$${fmtCota(f.porCota)} ×${fmtNum(f.cotas, 0)} = R$${fmtNum(f.cotas * f.porCota)}`).join(' · ');
       const antes = diaHoje < 14;
       lembretes.push({
         type: 'green', icon: 'coins',

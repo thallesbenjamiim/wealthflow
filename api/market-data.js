@@ -18,7 +18,8 @@ async function yahooQuote(symbol) {
     price: meta.regularMarketPrice,
     change1d: prev ? (((meta.regularMarketPrice - prev) / prev) * 100).toFixed(2) : null,
     week52High: meta.fiftyTwoWeekHigh,
-    week52Low: meta.fiftyTwoWeekLow
+    week52Low: meta.fiftyTwoWeekLow,
+    time: meta.regularMarketTime || null // último negócio: o app só mostra "hoje" se foi hoje mesmo
   };
 }
 
@@ -93,3 +94,4 @@ module.exports = async (req, res) => {
 
 // Usado também pelo aviso diário de dividendos (api/cron-notify.js)
 module.exports.getMarketData = getMarketData;
+module.exports.yahooQuote = yahooQuote;

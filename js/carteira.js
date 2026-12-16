@@ -125,37 +125,9 @@ function maskThousandsInput(el, decimals = 0) {
 // ─────────────────────────────────────────
 // RENTABILIDADE REAL — custo de aquisição a partir dos aportes registrados
 // ─────────────────────────────────────────
-const ASSET_CURRENCY = { ...Object.fromEntries(ATIVOS.map(a => [a.id, a.moeda])), 'IPCA+':'BRL', 'Selic':'BRL', 'Caixinha':'BRL', 'Dividendo':'BRL', 'Bitcoin':'EUR', 'Reserva':'EUR' };
-
-// Soma o valor aportado por ativo, na moeda nativa de cada um
-function computeInvested(docs, rate) {
-  const inv = {};
-  (docs || []).forEach(d => {
-    if (d.ativo === 'Dividendo') return; // dividendo é renda, não custo
-    const cur = ASSET_CURRENCY[d.ativo] || 'EUR';
-    let v = parseFloat(d.valor) || 0;
-    if (d.moeda === 'EUR' && cur === 'BRL') v *= rate;
-    if (d.moeda === 'BRL' && cur === 'EUR') v /= rate;
-    inv[d.ativo] = (inv[d.ativo] || 0) + v;
-  });
-  // Bitcoin: compras antigas (pré-app) vivem em bitcoin_invested_eur, que já acumula as novas também
-  if (portfolioData.bitcoin_invested_eur) inv['Bitcoin'] = portfolioData.bitcoin_invested_eur;
-  return inv;
-}
-
-// Total tirado do bolso, em €: soma do que foi aportado em cada ativo MENOS os dividendos
-// recebidos: dividendo reinvestido é dinheiro que a carteira gerou, não que saiu do bolso.
-// (Se o dividendo não foi reinvestido, a conta dá no mesmo: valor + dividendos − aportado.)
-// A Caixinha fica fora: ela é controlada fora do app e o dinheiro só conta quando vira a
-// compra de um ativo. Registros antigos de depósito na Caixinha são ignorados.
-function totalInvestedEur(inv, rate) {
-  let total = 0;
-  Object.entries(inv).forEach(([ativo, v]) => {
-    if (ativo === 'Caixinha' || ativo === 'Reserva') return;
-    total += ASSET_CURRENCY[ativo] === 'BRL' ? v / rate : v;
-  });
-  return total - (portfolioData.dividendos || 0) / rate;
-}
+// As contas vivem em js/ativos.js, para o registro diário do servidor usar exatamente as mesmas
+const computeInvested = (docs, rate) => investidoPorAtivo(docs, portfolioData, rate);
+const totalInvestedEur = (inv, rate) => totalDoBolsoEur(inv, portfolioData, rate);
 
 // Só vira true quando a carteira real do Firebase chegou — antes disso o dashboard não
 // renderiza, para nunca mostrar os valores de exemplo do código como se fossem seus.
@@ -196,6 +168,8 @@ async function updateDashboard(cambio) {
   // ── 1. HERO ──
   document.getElementById('hero-total').textContent = '€' + fmtNum(totalEur, 0);
   document.getElementById('hero-total-brl').textContent = '≈ R$' + fmtNum(totalEur * rate, 0);
+
+  mostrarVariacaoDoDia(rate, totalEur, btcValueEur);
 
   // Selo do 60/40 — fora da faixa, mostra o número
   const div6040 = divisao6040(rate);
@@ -256,7 +230,7 @@ async function updateDashboard(cambio) {
   const hojeD = new Date();
   const projYear = new Date(hojeD.getFullYear(), hojeD.getMonth() + months, 1).getFullYear();
   document.getElementById('goal-year').textContent = months >= 12 * 60 ? 'mais de 60 anos' : projYear;
-  document.getElementById('goal-year-label').textContent = `Previsão · ${ritmo.meses ? '' : 'plano '}€${fmtNum(ritmo.eurMes, 0)}/mês`;
+  document.getElementById('goal-year-label').textContent = `com €${fmtNum(ritmo.eurMes, 0)}/mês${ritmo.meses ? '' : ' (plano)'}, chega em`;
 
   // ── 3b. RESERVA DE EMERGÊNCIA (independente da meta de R$1.000.000) ──
   const reservaEur = portfolioData.reserva || 0;
@@ -266,7 +240,7 @@ async function updateDashboard(cambio) {
   document.getElementById('reserva-bar-fill').style.width = Math.max(reservaPct, reservaEur > 0 ? 0.3 : 0) + '%';
   document.getElementById('reserva-current').textContent = '€' + fmtNum(reservaEur, 0);
   const falta = Math.max(0, profileData.reservaMetaEur - reservaEur);
-  document.getElementById('reserva-falta').textContent = falta > 0 ? '€' + fmtNum(falta, 0) : 'Meta atingida';
+  document.getElementById('reserva-falta').textContent = falta > 0 ? 'faltam €' + fmtNum(falta, 0) : 'Meta atingida';
 
   // ── 4. ALOCAÇÃO SIMPLIFICADA ──
   const intlPct = totalEur > 0 ? (intlEur / totalEur) * 100 : 0;
@@ -303,7 +277,7 @@ async function updateDashboard(cambio) {
   resumoParaIA = invDocs ? { inv, investedEur, totalEur, btcValueEur, docs: invDocs, ritmo } : null;
   salvarUltimosNumeros();
 
-  // ── 7. EVOLUÇÃO (tendência ilustrativa a partir do total atual) ──
+  // ── 7. EVOLUÇÃO ──
   renderEvolution(totalEur);
   populateEvoFromPortfolio();
 
@@ -323,12 +297,25 @@ function setWalletCurrency(cur) {
   renderWallet(getRate());
 }
 
+// Dividendo por cota: até 3 casas (MXRF11 paga R$0,095)
+const fmtCota = v => (v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
+// Parte que abre ao tocar num ativo: detalhes e as últimas compras
+function detalhesDoAtivo(it, docs) {
+  const compras = (docs || []).filter(d => d.ativo === it.name || d.ativo === it.ativo).reverse();
+  const lista = compras.slice(0, 4).map(d => `<div class="wd-compra"><span>${dataLocalDe(d.data).toLocaleDateString('pt-BR')}${d.tipo === 'retirada' ? ' · retirada' : ''}</span><span class="mval">${d.qtd ? escapeHtml(String(d.qtd).replace('.', ',')) + (d.ativo === 'Bitcoin' ? ' BTC · ' : ' cotas · ') : ''}${d.moeda === 'EUR' ? '€' : 'R$'}${fmtNum(parseFloat(d.valor))}</span></div>`).join('');
+  return `<div class="wallet-detalhes">
+    <dl>${it.det.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd class="mval">${v}</dd></div>`).join('')}</dl>
+    ${lista ? `<div class="wd-titulo">Últimos registros</div>${lista}<button type="button" class="btn btn-ghost btn-sm" onclick="verNoHistorico('${it.ativo}')">Ver no histórico (${compras.length})</button>` : ''}
+  </div>`;
+}
+
 async function renderWallet(rate) {
   const list = document.getElementById('wallet-list');
   if (!list || !portfolioLoaded || !cotacoesProntas) return;
   const items = [];
 
-  document.querySelectorAll('.cur-btn').forEach(b => b.classList.toggle('active', b.dataset.cur === walletCurrency));
+  document.querySelectorAll('.cur-btn[data-cur]').forEach(b => b.classList.toggle('active', b.dataset.cur === walletCurrency));
 
   // Exibe um valor na moeda escolhida no toggle (convertendo pelo câmbio do dia)
   const showVal = (num, cur) => {
@@ -360,10 +347,17 @@ async function renderWallet(rate) {
     const sym = a.moeda === 'BRL' ? 'R$' : '€';
     const precoMedio = pm(inv[a.id], cotas);
     return {
-      icon: a.icone, name: a.id, type: a.tipo + ' · ' + a.corretora, cat: a.lado,
+      icon: a.icone, name: a.id, ativo: a.id, type: a.tipo, dia: cotacoesAoVivo ? variacaoDoDia(a.key) : null, cat: a.lado,
       eur: a.moeda === 'BRL' ? valor / rate : valor,
       val: showVal(valor, a.moeda),
-      meta: cotas ? fmtNum(cotas, a.decCotas) + ' cotas · ' + sym + fmtNum(preco) + (precoMedio ? ' · PM ' + sym + fmtNum(precoMedio) : '') : '',
+      det: [
+        ['Corretora', a.corretora],
+        cotas ? ['Cotas', fmtNum(cotas, a.decCotas)] : null,
+        preco ? ['Preço atual', sym + fmtNum(preco)] : null,
+        precoMedio ? ['Preço médio', sym + fmtNum(precoMedio)] : null,
+        inv[a.id] ? ['Aportado', sym + fmtNum(inv[a.id])] : null,
+        a.dividendos && cotas ? ['Próximo dividendo (estimado)', 'R$' + fmtNum(cotas * divPerShare[a.key])] : null
+      ],
       pl: plLine(inv[a.id], valor, sym)
     };
   };
@@ -371,15 +365,18 @@ async function renderWallet(rate) {
 
   const ipcaMercado = portfolioData.ipca_mercado != null;
   items.push({
-    icon: 'trending-up', name: 'Tesouro IPCA+', type: 'Renda fixa · Nubank', cat: 'br', eur: ipcaValor() / rate, val: showVal(ipcaValor(), 'BRL'),
-    meta: ipcaMercado
-      ? 'valor de mercado' + (portfolioData.ipca_mercado_data ? ' de ' + new Date(portfolioData.ipca_mercado_data).toLocaleDateString('pt-BR') : '')
-      : 'valor aplicado',
+    icon: 'trending-up', name: 'Tesouro IPCA+', ativo: 'IPCA+', type: 'Renda fixa', cat: 'br', eur: ipcaValor() / rate, val: showVal(ipcaValor(), 'BRL'),
+    meta: ipcaMercado ? '' : 'valor aplicado',
+    det: [
+      ['Corretora', 'Nubank'],
+      ['Aplicado', 'R$' + fmtNum(portfolioData.ipca)],
+      ipcaMercado ? ['Valor de mercado informado', portfolioData.ipca_mercado_data ? 'em ' + new Date(portfolioData.ipca_mercado_data).toLocaleDateString('pt-BR') : 'sim'] : ['Valor de mercado', 'informe em Conferir com a corretora']
+    ],
     pl: ipcaMercado ? plLine(portfolioData.ipca, ipcaValor(), 'R$') : null
   });
 
   if (portfolioData.selic > 0) {
-    items.push({ icon: 'banknote', name: 'Tesouro Selic', type: 'Liquidez · Nubank', cat: 'br', eur: portfolioData.selic / rate, val: showVal(portfolioData.selic, 'BRL'), meta: '' });
+    items.push({ icon: 'banknote', name: 'Tesouro Selic', ativo: 'Selic', type: 'Liquidez', cat: 'br', eur: portfolioData.selic / rate, val: showVal(portfolioData.selic, 'BRL'), meta: '', det: [['Corretora', 'Nubank']] });
   }
 
   ATIVOS_INTL.filter(temPosicao).forEach(a => items.push(itemDaLista(a)));
@@ -390,15 +387,20 @@ async function renderWallet(rate) {
     const invested = portfolioData.bitcoin_invested_eur || 0;
     const currentVal = btcPrice ? qty * btcPrice : null;
     items.push({
-      icon: 'bitcoin', name: 'Bitcoin', type: 'Cripto · informal', cat: 'btc', eur: currentVal !== null ? currentVal : invested,
+      icon: 'bitcoin', name: 'Bitcoin', ativo: 'Bitcoin', type: 'Cripto', dia: btcAoVivo() ? btcVariacao24h : null, diaRotulo: '24h', cat: 'btc', eur: currentVal !== null ? currentVal : invested,
       val: currentVal !== null ? showVal(currentVal, 'EUR') : showVal(invested, 'EUR') + ' investido',
-      meta: qty > 0 ? qty.toFixed(8) + ' BTC' + (currentVal === null ? ' · cotação indisponível' : btcAoVivo() ? ' · cotação ao vivo' : ' · última cotação')
-            : 'aguardando cotação para converter',
+      meta: currentVal === null ? 'cotação indisponível' : '',
+      det: [
+        ['Corretora', 'Revolut'],
+        qty > 0 ? ['Quantidade', fmtNum(qty, 8) + ' BTC'] : null,
+        btcPrice ? [btcAoVivo() ? 'Cotação agora' : 'Última cotação', '€' + fmtNum(btcPrice, 0)] : null,
+        invested ? ['Aportado', '€' + fmtNum(invested)] : null
+      ],
       pl: currentVal !== null ? plLine(inv['Bitcoin'], currentVal, '€') : null
     });
   }
   if (portfolioData.reserva > 0) {
-    items.push({ icon: 'lifebuoy', name: 'Reserva de emergência', type: 'Fora dos investimentos · Revolut', cat: 'reserva', eur: portfolioData.reserva, val: showVal(portfolioData.reserva, 'EUR'), meta: 'Meta: €' + fmtNum(profileData.reservaMetaEur, 0) });
+    items.push({ icon: 'lifebuoy', name: 'Reserva de emergência', ativo: 'Reserva', type: 'Fora dos investimentos', cat: 'reserva', eur: portfolioData.reserva, val: showVal(portfolioData.reserva, 'EUR'), meta: '', det: [['Onde está', 'Revolut'], ['Meta', '€' + fmtNum(profileData.reservaMetaEur, 0)]] });
   }
 
   // Agrupa por classe, com subtotal e % do patrimônio (a reserva de emergência fica à parte, fora do %)
@@ -410,18 +412,25 @@ async function renderWallet(rate) {
   ];
   const totalInvestEur = items.filter(it => it.cat !== 'reserva').reduce((s, it) => s + (it.eur || 0), 0) || 1;
   const fmtGrupo = eur => walletCurrency === 'BRL' ? 'R$' + fmtNum(eur * rate, 0) : '€' + fmtNum(eur, 0);
+  // Os itens que você abriu continuam abertos quando a lista é atualizada
+  const abertos = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.ativo));
+  const doDia = it => it.dia == null ? '' : ` · <span class="wallet-dia ${it.dia >= 0 ? 'pl-pos' : 'pl-neg'}">${it.diaRotulo || 'hoje'} ${fmtPct(it.dia)}</span>`;
   const linha = it => `
-    <div class="wallet-item">
+    <details class="wallet-ativo" data-ativo="${it.ativo}"${abertos.has(it.ativo) ? ' open' : ''}>
+    <summary class="wallet-item">
       <div class="wallet-left">
         <div class="wallet-icon wallet-icon-${it.cat}">${icon(it.icon)}</div>
-        <div><div class="wallet-name">${it.name}</div><div class="wallet-type">${it.type}</div></div>
+        <div><div class="wallet-name">${it.name}</div><div class="wallet-type">${it.type}${doDia(it)}</div></div>
       </div>
       <div class="wallet-right">
         <div class="wallet-val mval">${it.val}</div>
         ${it.meta ? `<div class="wallet-meta mval">${it.meta}</div>` : ''}
         ${it.pl ? `<div class="wallet-pl mval ${it.pl.cls}">${it.pl.txt}</div>` : ''}
       </div>
-    </div>`;
+      ${icon('chevron')}
+    </summary>
+    ${detalhesDoAtivo(it, invDocs)}
+    </details>`;
   list.innerHTML = GRUPOS.map(g => {
     const doGrupo = items.filter(it => it.cat === g.cat);
     if (!doGrupo.length) return '';
@@ -475,7 +484,7 @@ async function renderWallet(rate) {
     const divNote = document.getElementById('div-note');
     if (divNote) {
       const partes = estimativas.filter(e => e.cotas > 0)
-        .map(e => `${e.a.id}: R$${fmtNum(e.porCota)}/cota × ${fmtNum(e.cotas, 0)} = R$${fmtNum(e.est)}`);
+        .map(e => `${e.a.id}: R$${fmtCota(e.porCota)}/cota × ${fmtNum(e.cotas, 0)} = R$${fmtNum(e.est)}`);
       divNote.textContent = (partes.length ? partes.join(' · ') + '. ' : '') + 'Baseado no último dividendo real pago por cada FII (Yahoo Finance/B3), só Brasil — VWCE e EUNA são Acc e não distribuem. Registre cada dividendo recebido em "Registrar Aporte" → Dividendo para o total real crescer.';
     }
   }
@@ -699,7 +708,8 @@ async function renderExitTax(rate) {
       <tbody>${anos.map(y => `<tr><td>${y}</td><td>${porAno[y].lotes}</td><td class="mval">€${fmtNum(porAno[y].custo, 0)}</td><td class="mval">€${fmtNum(porAno[y].cons, 0)}</td><td class="mval">€${fmtNum(porAno[y].otim, 0)}</td></tr>`).join('')}
       <tr><td><b>Total</b></td><td>${lotes.length}</td><td class="mval">€${fmtNum(lotes.reduce((s, l) => s + l.custo, 0), 0)}</td><td class="mval">€${fmtNum(totalCons, 0)}</td><td class="mval">€${fmtNum(totalOtim, 0)}</td></tr></tbody>
     </table></div>
-    <div style="margin-top:12px">Cada compra de VWCE/EUNA é tributada 8 anos depois, como se tivesse sido vendida (38% sobre o ganho). "Guardar por mês" divide o imposto de ${primeiroAno} (cenário otimista) de ${inicio.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })} até o prazo da declaração (31/10/${primeiroAno + 1}). Os aportes futuros entram na conta quando forem feitos: hoje, cada €${fmtNum(aporteIntl, 0)}/mês de aporte internacional deve gerar ~€${fmtNum(impostoAporteMes)} de imposto 8 anos depois. Cenários: VWCE ${EXIT_TAX_RETORNO.VWCE.cons * 100}–${EXIT_TAX_RETORNO.VWCE.otim * 100}% a.a., EUNA ${EXIT_TAX_RETORNO.EUNA.cons * 100}–${EXIT_TAX_RETORNO.EUNA.otim * 100}% a.a. O imposto pago no deemed disposal é abatido na venda real. Estimativa de possível obrigação fiscal — valide com um contador.</div>`;
+    <details class="explica"><summary>Como é calculado</summary><div>Cada compra de VWCE/EUNA é tributada 8 anos depois, como se tivesse sido vendida (38% sobre o ganho). "Guardar por mês" divide o imposto de ${primeiroAno} (cenário otimista) de ${inicio.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })} até o prazo da declaração (31/10/${primeiroAno + 1}). Os aportes futuros entram na conta quando forem feitos: hoje, cada €${fmtNum(aporteIntl, 0)}/mês de aporte internacional deve gerar ~€${fmtNum(impostoAporteMes)} de imposto 8 anos depois. Cenários: VWCE ${EXIT_TAX_RETORNO.VWCE.cons * 100}–${EXIT_TAX_RETORNO.VWCE.otim * 100}% a.a., EUNA ${EXIT_TAX_RETORNO.EUNA.cons * 100}–${EXIT_TAX_RETORNO.EUNA.otim * 100}% a.a. O imposto pago no deemed disposal é abatido na venda real.</div></details>
+    <div class="card-note">Estimativa de possível obrigação fiscal — valide com um contador.</div>`;
 }
 
 function _drawEvoChart(points, months, sym, nowValue = null) {
@@ -751,69 +761,3 @@ function _drawEvoChart(points, months, sym, nowValue = null) {
     }).join('');
   }
 }
-
-async function renderEvolution(currentTotal) {
-  _lastTotalEur = currentTotal;
-  const monthNames = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-  const tagEl  = document.getElementById('evo-tag');
-  const noteEl = document.querySelector('.evo-note');
-
-  const docs = await loadAportesForEvo().catch(() => null);
-  if (!docs) {
-    if (tagEl)  tagEl.textContent  = 'indisponível';
-    if (noteEl) noteEl.textContent = 'O histórico de aportes não carregou — o gráfico volta quando a conexão voltar.';
-    return;
-  }
-
-  if (docs.length > 0) {
-    // Dados reais: dinheiro do bolso acumulado mês a mês, em €.
-    // - Caixinha fica fora: o dinheiro só conta quando vira a compra de um ativo
-    //   (registros antigos de depósito nela são ignorados).
-    // - Reserva de emergência não é investimento.
-    // - Dividendo registrado é dinheiro gerado pela carteira: desconta (igual ao hero).
-    const rate = getRate();
-    const byMonth = {};
-    docs.forEach(d => {
-      if (d.ativo === 'Caixinha' || d.ativo === 'Reserva') return;
-      const key = monthKeyOf(d.data);
-      if (!key) return;
-      const v = parseFloat(d.valor) || 0;
-      const valEur = d.moeda === 'EUR' ? v : v / rate;
-      byMonth[key] = (byMonth[key] || 0) + (d.ativo === 'Dividendo' ? -valEur : valEur);
-    });
-
-    const currentKey = currentMonthKey();
-    if (!(currentKey in byMonth)) byMonth[currentKey] = 0;
-
-    const sortedKeys = Object.keys(byMonth).sort();
-    let cumulative = 0;
-    const points = [], months = [];
-    sortedKeys.forEach(key => {
-      cumulative += byMonth[key];
-      months.push(monthNames[parseInt(key.split('-')[1]) - 1]);
-      points.push(cumulative);
-    });
-    // Mês atual: usa exatamente o mesmo "do seu bolso" do hero
-    points[points.length - 1] = totalInvestedEur(computeInvested(docs, rate), rate);
-
-    if (points.length === 1) { months.unshift('início'); points.unshift(0); }
-
-    if (tagEl)  tagEl.textContent  = 'dados reais';
-    if (noteEl) noteEl.textContent = 'Linha cheia: dinheiro do seu bolso acumulado mês a mês. Tracejado dourado: quanto a carteira vale hoje a preço de mercado. Valores em reais convertidos pelo câmbio de hoje.';
-    _drawEvoChart(points, months, '€', currentTotal);
-    return;
-  }
-
-  // Fallback ilustrativo (sem nenhum aporte no Firebase ainda)
-  if (tagEl)  tagEl.textContent  = 'tendência ilustrativa';
-  if (noteEl) noteEl.textContent = 'Histórico real ainda está sendo construído — esta curva é uma estimativa até hoje.';
-  const base = Math.max(currentTotal * 0.55, 1);
-  const points = [base, base * 1.12, base * 1.28, base * 1.5, base * 1.74, currentTotal];
-  const now = new Date();
-  const months = [];
-  for (let i = points.length - 1; i >= 0; i--)
-    months.push(monthNames[new Date(now.getFullYear(), now.getMonth() - i, 1).getMonth()]);
-  _drawEvoChart(points, months, '€');
-}
-
-

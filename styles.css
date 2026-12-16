@@ -204,7 +204,7 @@ a:hover { text-decoration: underline; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 /* ── CARDS ── */
-.card, .goal-card, .form-section, .wallet-card, .evo-card, .alloc-section {
+.card, .form-section, .wallet-card, .evo-card, .alloc-section {
   background: var(--surf);
   border: 1px solid var(--bdr);
   border-radius: var(--r-lg);
@@ -237,6 +237,8 @@ a:hover { text-decoration: underline; }
 .hero-amount-row { display: flex; align-items: center; gap: 12px; }
 .hero-amount { font-weight: 650; font-size: 36px; letter-spacing: -.025em; color: var(--txt); line-height: 1.1; }
 .hero-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.hero-dia { font-size: 14px; color: var(--muted); margin-top: 8px; }
+.hero-dia strong { font-weight: 600; }
 .hero-status { display: inline-flex; align-items: center; gap: 7px; background: rgba(255,255,255,.04); border: 1px solid var(--bdr2); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 500; color: var(--txt2); }
 .hero-status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pos); }
 .hero-status.amber .hero-status-dot { background: var(--amber); }
@@ -271,20 +273,29 @@ a:hover { text-decoration: underline; }
 .insight-text { font-size: 14px; color: var(--txt2); line-height: 1.6; }
 
 /* ── 2. METAS ── */
-.dash-pair { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-bottom: 16px; }
-.dash-pair-even { grid-template-columns: 1fr 1fr; }
-.dash-pair > .card { margin-bottom: 0; }
-.goal-card { padding: 20px 22px; }
-.goal-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; }
-.goal-target { font-weight: 650; font-size: 20px; letter-spacing: -.015em; color: var(--txt); }
-.goal-pct { font-weight: 600; font-size: 16px; color: var(--accent); }
-.goal-bar-track { height: 8px; border-radius: 999px; background: var(--surf3); margin: 16px 0; overflow: hidden; }
+.metas-card { display: flex; flex-direction: column; justify-content: center; gap: 20px; }
+.meta-topo, .meta-pe { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+.meta-topo { font-size: 13px; font-weight: 500; color: var(--txt2); }
+.meta-topo strong { font-size: 14px; font-weight: 600; color: var(--txt); }
+.meta-pe { font-size: 12px; color: var(--muted); }
+.meta-pe strong { color: var(--txt); font-weight: 600; }
+.goal-bar-track { height: 6px; border-radius: 999px; background: var(--surf3); margin: 8px 0; overflow: hidden; }
 .goal-bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width .6s var(--ease); }
-.goal-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; }
-.goal-foot-item { display: flex; flex-direction: column; gap: 2px; }
-.goal-foot-item:last-child { text-align: right; }
-.goal-foot-item span { font-size: 12px; color: var(--muted); }
-.goal-foot-item strong { font-weight: 600; color: var(--txt); font-size: 14px; }
+
+/* Início: no PC o resumo e as metas dividem a primeira linha; no celular é uma coluna */
+#page-dashboard.active { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; }
+#page-dashboard > * { margin-bottom: 0; grid-column: 1 / -1; order: 3; }
+#page-dashboard > .hero-card { grid-column: 1; order: 1; }
+#page-dashboard > .metas-card { grid-column: 2; order: 2; }
+
+/* Explicações recolhidas */
+.explica { margin-top: 12px; font-size: 12px; color: var(--muted); }
+.explica > summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--txt2); font-weight: 500; }
+.explica > summary:hover { color: var(--txt); }
+.explica > summary::-webkit-details-marker { display: none; }
+.explica > summary::after { content: ''; width: 6px; height: 6px; margin: -3px 0 0 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .2s var(--ease); }
+.explica[open] > summary::after { transform: rotate(-135deg); margin-top: 3px; }
+.explica > div { line-height: 1.6; }
 
 /* ── 3. ALOCAÇÃO ── */
 .alloc-section { padding: 20px 22px; display: flex; flex-direction: column; }
@@ -303,6 +314,30 @@ a:hover { text-decoration: underline; }
 
 /* ── 4. EVOLUÇÃO ── */
 .evo-card { padding: 20px 22px; margin-bottom: 16px; }
+.evo-topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.evo-topo .section-title { margin-right: auto !important; }
+.evo-topo .cur-toggle:not(:has(.evo-per:not([hidden]))) { display: none; }
+.evo-per[hidden] { display: none; }
+.evo-legenda { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+.evo-legenda strong { color: var(--txt); font-weight: 600; }
+.evo-traco { display: inline-block; width: 14px; height: 2px; border-radius: 1px; vertical-align: middle; margin-right: 7px; }
+.evo-traco-valor { background: var(--accent); }
+.evo-traco-bolso { background: var(--alloc-cash); }
+.evo-plot { position: relative; touch-action: pan-y; cursor: crosshair; border-radius: var(--r-sm); }
+.evo-plot svg { display: block; width: 100%; height: auto; }
+.evo-plot:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.evo-grade { stroke: var(--bdr); stroke-width: 1; }
+.evo-eixo { fill: var(--muted); font-size: 11px; }
+/* O Safari do iPhone não desfoca texto dentro de SVG: com os valores ocultos, o eixo some */
+.values-hidden .evo-eixo.mval { fill: transparent; }
+.evo-linha-valor, .evo-linha-bolso { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.evo-linha-valor { stroke: var(--accent); }
+.evo-linha-bolso { stroke: var(--alloc-cash); }
+.evo-ponto { fill: var(--accent); stroke: var(--surf); stroke-width: 2; }
+.evo-mira { stroke: var(--bdr2); stroke-width: 1; }
+.evo-dica { position: absolute; top: 0; left: 0; pointer-events: none; background: var(--surf3); border: 1px solid var(--bdr2); border-radius: var(--r-sm); padding: 8px 10px; font-size: 12px; color: var(--txt2); white-space: nowrap; line-height: 1.6; box-shadow: var(--shadow-pop); }
+.evo-dica strong { color: var(--txt); font-weight: 600; }
+.evo-dica-dia { color: var(--muted); }
 .evo-svg { width: 100%; height: 130px; margin-top: 6px; display: block; }
 .evo-labels { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 8px; }
 .evo-label-item { text-align: center; }
@@ -329,7 +364,21 @@ a:hover { text-decoration: underline; }
 .wallet-group-head .wg-total { margin-left: auto; color: var(--txt2); }
 .wallet-group-head .wg-pct { color: var(--muted); font-weight: 500; min-width: 38px; text-align: right; }
 .wallet-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--bdr); }
-.wallet-group .wallet-item:last-child { border-bottom: none; }
+.wallet-ativo > summary { list-style: none; cursor: pointer; border-bottom: none; -webkit-tap-highlight-color: transparent; }
+.wallet-ativo > summary::-webkit-details-marker { display: none; }
+.wallet-ativo > summary > .i { width: 16px; height: 16px; flex-shrink: 0; color: var(--muted2); transition: transform .2s var(--ease); }
+.wallet-ativo[open] > summary > .i { transform: rotate(180deg); }
+.wallet-ativo > summary:hover .wallet-name { color: var(--blue); }
+.wallet-ativo { border-bottom: 1px solid var(--bdr); }
+.wallet-group .wallet-ativo:last-child { border-bottom: none; }
+.wallet-detalhes { background: var(--surf2); border-radius: var(--r-md); padding: 12px 14px; margin-bottom: 12px; font-size: 13px; }
+.wallet-detalhes dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 32px; }
+.wallet-detalhes dl > div, .wd-compra { display: flex; justify-content: space-between; gap: 12px; }
+.wallet-detalhes dt, .wd-compra { color: var(--muted); }
+.wallet-detalhes dd { color: var(--txt); font-weight: 500; text-align: right; }
+.wd-titulo { font-size: 12px; font-weight: 600; color: var(--txt2); margin: 14px 0 6px; padding-top: 12px; border-top: 1px solid var(--bdr); }
+.wd-compra { padding: 3px 0; }
+.wallet-detalhes .btn { margin-top: 10px; }
 .wallet-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .wallet-icon { width: 34px; height: 34px; border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--surf2); color: var(--txt2); }
 .wallet-icon .i { width: 17px; height: 17px; }
@@ -339,9 +388,10 @@ a:hover { text-decoration: underline; }
 .wallet-icon-reserva { color: var(--blue); background: rgba(143,182,255,.12); }
 .wallet-name { font-size: 14px; font-weight: 600; color: var(--txt); }
 .wallet-type { font-size: 12px; color: var(--muted); margin-top: 1px; }
-.wallet-right { text-align: right; flex-shrink: 1; min-width: 0; }
+.wallet-right { text-align: right; flex-shrink: 0; min-width: 0; margin-left: auto; }
 .wallet-val { font-size: 14px; font-weight: 600; color: var(--txt); }
 .wallet-meta { font-size: 12px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
+.wallet-dia { white-space: nowrap; }
 .wallet-pl { font-size: 12px; margin-top: 1px; font-weight: 600; }
 
 /* Toggle de moeda */
@@ -631,7 +681,8 @@ textarea::placeholder { color: var(--muted2); }
    CELULAR (iPhone / Android)
    ═══════════════════════════════════════ */
 @media (max-width: 1080px) and (min-width: 821px) {
-  .dash-pair, .aporte-grid { grid-template-columns: 1fr; }
+  .aporte-grid, #page-dashboard.active { grid-template-columns: minmax(0, 1fr); }
+  #page-dashboard > .hero-card, #page-dashboard > .metas-card { grid-column: 1; }
 }
 
 @media (max-width: 820px) {
@@ -687,17 +738,36 @@ textarea::placeholder { color: var(--muted2); }
   .main { width: 100%; }
   .content { padding: 16px 16px calc(96px + env(safe-area-inset-bottom, 0px)); }
 
-  .dash-pair, .dash-pair-even, .aporte-grid, .settings-grid { grid-template-columns: 1fr; }
+  .aporte-grid, .settings-grid { grid-template-columns: 1fr; }
+  #page-dashboard.active { grid-template-columns: minmax(0, 1fr); }
+  #page-dashboard > *, #page-dashboard > .hero-card, #page-dashboard > .metas-card { grid-column: 1; order: 0; }
+
+  /* Alvos de toque confortáveis para o dedo */
+  .cur-btn { min-height: 40px; padding: 5px 14px; }
+  .hi-btn { width: 40px; height: 44px; }
+  .hi-right { gap: 4px; }
+  .value-toggle-btn { width: 40px; height: 40px; }
+  .btn, .qbtn, .evo-select { min-height: 44px; }
+  .chat-clear-btn { width: 40px; height: 40px; }
+  .hist-month:first-child { margin-top: 14px; }
+  .explica > summary { min-height: 44px; }
+  .evo-topo .section-title { width: 100%; }
+  .evo-topo .evo-select { margin-left: auto; max-width: 118px; }
+  .evo-topo .cur-btn { padding: 5px 10px; }
+
+  /* Três quadros em duas colunas: o último ocupa a linha inteira em vez de sobrar um buraco */
+  .wallet-summary > .ws-tile:last-child:nth-child(odd), .tax-kpis > .ws-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .wallet-item { gap: 10px; }
+  .wallet-icon { display: none; }
   .settings-save .btn { width: 100%; }
 
-  .hero-card, .goal-card, .card, .form-section, .wallet-card, .evo-card, .alloc-section { padding: 18px; }
+  .hero-card, .card, .form-section, .wallet-card, .evo-card, .alloc-section { padding: 18px; }
   .hero-amount { font-size: 28px; }
   /* Resultado e investido viram linhas "rótulo ··· valor" */
   .hero-foot { flex-direction: column; gap: 10px; }
   .hero-foot > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   .hero-foot .mc-label { margin: 0; }
   .hero-growth, .hero-invested { font-size: 15px; }
-  .goal-target { font-size: 16px; }
   .stack-mobile { flex-direction: column; align-items: flex-start; }
   /* Score: nome e nota numa linha, barra embaixo — cabe ao lado do anel mesmo em tela estreita */
 

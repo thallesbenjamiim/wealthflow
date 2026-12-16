@@ -31,6 +31,7 @@
 <!-- ÍCONES — um único conjunto (traço de 2px), usado como <svg class="i"><use href="#i-nome"/></svg>.
      No JavaScript: icon('nome'). Emojis não são usados como ícone: cada sistema desenha de um jeito. -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
   <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></symbol>
   <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M10 3 8.5 8.5 3 10l5.5 1.5L10 17l1.5-5.5L17 10l-5.5-1.5z"/><path d="M18 14v6M15 17h6"/></symbol>
@@ -203,6 +204,7 @@
                 </button>
               </div>
               <div class="hero-sub mval" id="hero-total-brl">R$—</div>
+              <div class="hero-dia" id="hero-dia" title="Variação das cotações de hoje (Bitcoin: últimas 24 horas). Não inclui o câmbio nem o Tesouro." hidden>Hoje <strong id="hero-dia-valor"></strong></div>
             </div>
             <div class="hero-status" id="hero-status">
               <span class="hero-status-dot" id="hero-status-dot"></span>
@@ -222,6 +224,40 @@
           </div>
         </div>
 
+        <!-- 2. PATRIMÔNIO NO TEMPO -->
+        <div class="card evo-card">
+          <div class="evo-topo">
+            <div class="section-title" style="margin:0">Patrimônio no tempo</div>
+            <div class="cur-toggle" role="group" aria-label="Período do gráfico">
+              <button class="cur-btn evo-per" data-per="1m" onclick="setEvoPeriodo('1m')">1M</button>
+              <button class="cur-btn evo-per" data-per="6m" onclick="setEvoPeriodo('6m')">6M</button>
+              <button class="cur-btn evo-per" data-per="1a" onclick="setEvoPeriodo('1a')">1A</button>
+              <button class="cur-btn evo-per" data-per="tudo" onclick="setEvoPeriodo('tudo')">Tudo</button>
+            </div>
+            <select class="evo-select" id="evo-select" onchange="onEvoChange()" aria-label="Ativo do gráfico">
+              <option value="total">Total (€)</option>
+            </select>
+          </div>
+          <div id="evo-total"></div>
+          <div id="evo-ativo" hidden>
+            <svg viewBox="0 0 560 140" class="evo-svg" id="evo-svg" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="evoFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#4F8EFF" stop-opacity="0.18"/>
+                  <stop offset="100%" stop-color="#4F8EFF" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <path id="evo-area" d="" fill="url(#evoFill)"/>
+              <path id="evo-line" d="" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+            </svg>
+            <div class="evo-labels" id="evo-labels"></div>
+          </div>
+          <details class="explica"><summary>Como é calculado e valores por mês</summary>
+            <div id="evo-note"></div>
+            <div class="tax-wrap" id="evo-tabela"></div>
+          </details>
+        </div>
+
         <!-- 1b. INSIGHT DO DIA (gerado 1x/dia pela IA, com cache) -->
         <div class="insight-card" id="insight-card" style="display:none">
           <span class="insight-icon"><svg class="i" width="16" height="16"><use href="#i-lightbulb"/></svg></span>
@@ -231,44 +267,21 @@
           </div>
         </div>
 
-        <!-- 2. METAS: longo prazo + reserva de emergência -->
-        <div class="dash-pair dash-pair-even">
-          <div class="goal-card">
-            <div class="goal-head">
-              <div>
-                <div class="mc-label">Meta de longo prazo</div>
-                <div class="goal-target mval" id="goal-target">—</div>
-              </div>
-              <div class="goal-pct" id="goal-pct">—</div>
-            </div>
-            <div class="goal-bar-track">
-              <div class="goal-bar-fill" id="goal-bar-fill" style="width:0%"></div>
-            </div>
-            <div class="goal-foot">
-              <div class="goal-foot-item"><span>Hoje você tem</span><strong class="mval" id="goal-current">—</strong></div>
-              <div class="goal-foot-item"><span id="goal-year-label">Previsão de chegada</span><strong id="goal-year">—</strong></div>
-            </div>
+        <!-- 3. METAS: longo prazo + reserva de emergência -->
+        <div class="card metas-card">
+          <div class="meta-linha">
+            <div class="meta-topo"><span>Meta de longo prazo</span><strong id="goal-pct">—</strong></div>
+            <div class="goal-bar-track"><div class="goal-bar-fill" id="goal-bar-fill" style="width:0%"></div></div>
+            <div class="meta-pe"><span><strong class="mval" id="goal-current">—</strong> de <span class="mval" id="goal-target">—</span></span><span><span class="mval" id="goal-year-label"></span> <strong id="goal-year">—</strong></span></div>
           </div>
-
-          <div class="goal-card">
-            <div class="goal-head">
-              <div>
-                <div class="mc-label">Reserva de emergência</div>
-                <div class="goal-target mval" id="reserva-target">—</div>
-              </div>
-              <div class="goal-pct" id="reserva-pct">—</div>
-            </div>
-            <div class="goal-bar-track">
-              <div class="goal-bar-fill" id="reserva-bar-fill" style="width:0%"></div>
-            </div>
-            <div class="goal-foot">
-              <div class="goal-foot-item"><span>Hoje você tem</span><strong class="mval" id="reserva-current">—</strong></div>
-              <div class="goal-foot-item"><span>Falta</span><strong class="mval" id="reserva-falta">—</strong></div>
-            </div>
+          <div class="meta-linha">
+            <div class="meta-topo"><span>Reserva de emergência</span><strong id="reserva-pct">—</strong></div>
+            <div class="goal-bar-track"><div class="goal-bar-fill" id="reserva-bar-fill" style="width:0%"></div></div>
+            <div class="meta-pe"><span><strong class="mval" id="reserva-current">—</strong> de <span class="mval" id="reserva-target">—</span></span><span class="mval" id="reserva-falta">—</span></div>
           </div>
         </div>
 
-        <!-- 3. ALOCAÇÃO (o selo do 60/40 fica no topo do Início) -->
+        <!-- 4. ALOCAÇÃO (o selo do 60/40 fica no topo do Início) -->
         <div class="card alloc-section">
           <div class="section-title">Alocação</div>
           <div class="alloc-simple-bar" id="alloc-simple-bar">
@@ -290,28 +303,6 @@
             <div class="alloc-ref-text" id="alloc-ref-text"></div>
             <div class="alloc-hoje" id="alloc-hoje"></div>
           </div>
-        </div>
-
-        <!-- 4. EVOLUÇÃO -->
-        <div class="card evo-card">
-          <div class="flex-between stack-mobile" style="margin-bottom:12px">
-            <div class="section-title" style="margin:0">Evolução patrimonial <span class="stag" id="evo-tag">tendência ilustrativa</span></div>
-            <select class="evo-select" id="evo-select" onchange="onEvoChange()" aria-label="Ativo do gráfico">
-              <option value="total">Total (€)</option>
-            </select>
-          </div>
-          <svg viewBox="0 0 560 140" class="evo-svg" id="evo-svg" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="evoFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#4F8EFF" stop-opacity="0.18"/>
-                <stop offset="100%" stop-color="#4F8EFF" stop-opacity="0"/>
-              </linearGradient>
-            </defs>
-            <path id="evo-area" d="" fill="url(#evoFill)"/>
-            <path id="evo-line" d="" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-          </svg>
-          <div class="evo-labels" id="evo-labels"></div>
-          <div class="evo-note">Histórico real ainda está sendo construído — esta curva é uma estimativa até hoje.</div>
         </div>
 
         <!-- 5. RESUMO DO MÊS ANTERIOR (extrato inteligente, gerado 1x/mês) -->
@@ -344,7 +335,7 @@
         <div class="card wallet-card">
           <div class="section-title">Dividendos <span class="stag">renda passiva</span></div>
           <div class="div-stats" id="div-stats"></div>
-          <div class="evo-note" id="div-note"></div>
+          <details class="explica"><summary>Como é calculado</summary><div id="div-note"></div></details>
         </div>
         <div class="card wallet-card">
           <div class="flex-between stack-mobile">
@@ -654,6 +645,7 @@
 <script src="js/mercado.js"></script>
 <script src="js/dados.js"></script>
 <script src="js/carteira.js"></script>
+<script src="js/evolucao.js"></script>
 <script src="js/ia.js"></script>
 <script src="js/alertas.js"></script>
 <script src="js/aportes.js"></script>

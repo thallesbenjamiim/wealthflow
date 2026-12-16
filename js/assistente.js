@@ -98,9 +98,12 @@ function renderEvoForAsset(ativo, docs) {
     }
   }
 
-  const tagEl  = document.getElementById('evo-tag');
-  const noteEl = document.querySelector('.evo-note');
-  if (tagEl)  tagEl.textContent  = isReal ? 'dados reais' : 'tendência ilustrativa';
+  document.getElementById('evo-total').hidden = true;
+  document.getElementById('evo-ativo').hidden = false;
+  document.querySelectorAll('.evo-per').forEach(b => { b.hidden = true; }); // os períodos valem só para o total
+  document.getElementById('evo-tabela').innerHTML = '';
+
+  const noteEl = document.getElementById('evo-note');
   // Valor de mercado de hoje como trecho tracejado — só para posições de investimento
   // (Dividendo, Reserva e afins não têm "valor de mercado" diferente do registrado)
   const MERCADO = [...ATIVOS.map(a => a.id), 'Bitcoin'];

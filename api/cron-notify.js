@@ -1,10 +1,12 @@
-// Rodado 1x por dia pelo Vercel Cron (vercel.json). Manda notificação quando:
+// Rodado 1x por dia pelo Vercel Cron (vercel.json). Guarda o valor da carteira do dia (gráfico do
+// Início) e manda notificação quando:
 //  - chegou o dia do aporte (Perfil → "Dia do aporte") e ainda não há aporte registrado no mês;
 //  - um FII da carteira anunciou dividendo novo (último dividendo do Yahoo Finance).
 // Cada aviso é enviado uma única vez (controle em config/pushState).
 const { getAdmin } = require('./_lib/admin');
 const { sendToAll, getSubs } = require('./_lib/push');
 const { getMarketData } = require('./market-data');
+const { guardarPatrimonio } = require('./_lib/patrimonio');
 const { ATIVOS_DIVIDENDOS, ehAporte } = require('../js/ativos.js');
 
 const TZ = 'Europe/Dublin';
@@ -29,22 +31,30 @@ module.exports = async (req, res) => {
   if (!admin) return res.status(503).json({ ok: false, error: 'sem_conta_de_servico' });
   const db = admin.firestore();
 
-  if (!(await getSubs(db)).length) return res.status(200).json({ ok: true, info: 'nenhum aparelho inscrito' });
+  const hoje = hojeEm(TZ);
+  const pf = (await db.collection('portfolio').doc('main').get()).data() || {};
+  const md = await getMarketData().catch(e => { console.error('cotações:', e.message); return null; });
+
+  // ── Valor da carteira do dia ── (antes das notificações: vale mesmo sem aparelho inscrito)
+  let patrimonio = false;
+  try {
+    if (md && Object.keys(pf).length) {
+      const dia = `${hoje.y}-${String(hoje.m).padStart(2, '0')}-${String(hoje.d).padStart(2, '0')}`;
+      await guardarPatrimonio(db, dia, pf, md);
+      patrimonio = true;
+    }
+  } catch (e) { console.error('patrimônio do dia:', e.message); }
+
+  if (!(await getSubs(db)).length) return res.status(200).json({ ok: true, patrimonio, info: 'nenhum aparelho inscrito' });
 
   const stateRef = db.collection('config').doc('pushState');
   const state = (await stateRef.get()).data() || {};
   const sent = state.sent || {};
   const avisos = [];
 
-  const [profileSnap, portfolioSnap] = await Promise.all([
-    db.collection('profile').doc('main').get(),
-    db.collection('portfolio').doc('main').get()
-  ]);
-  const profile = profileSnap.data() || {};
-  const pf = portfolioSnap.data() || {};
+  const profile = (await db.collection('profile').doc('main').get()).data() || {};
 
   // ── Dia do aporte ──
-  const hoje = hojeEm(TZ);
   const mesKey = `${hoje.y}-${String(hoje.m).padStart(2, '0')}`;
   const diaPlano = parseInt(String(profile.diaAporte || '28').match(/\d+/)?.[0] || '28', 10);
   const ultimoDia = new Date(hoje.y, hoje.m, 0).getDate();
@@ -62,8 +72,7 @@ module.exports = async (req, res) => {
 
   // ── Dividendos anunciados ──
   try {
-    const md = await getMarketData();
-    ATIVOS_DIVIDENDOS.map(a => [a.key, a.id]).forEach(([k, nome]) => {
+    if (md) ATIVOS_DIVIDENDOS.map(a => [a.key, a.id]).forEach(([k, nome]) => {
       const div = md[k + 'Dividend'];
       const cotas = pf[k + '_cotas'] || 0;
       if (!div?.amount || !div.date || !cotas) return;
@@ -85,5 +94,5 @@ module.exports = async (req, res) => {
   const recentes = Object.fromEntries(Object.entries(sent).sort((a, b) => a[1] < b[1] ? 1 : -1).slice(0, 60));
   if (avisos.length) await stateRef.set({ sent: recentes, ultimaExecucao: new Date().toISOString() });
 
-  return res.status(200).json({ ok: true, avisos: avisos.map(a => a.key), enviados });
+  return res.status(200).json({ ok: true, patrimonio, avisos: avisos.map(a => a.key), enviados });
 };
