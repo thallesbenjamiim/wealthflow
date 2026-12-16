@@ -66,7 +66,7 @@ const seloVariacao = v => `<span class="${v.dif >= 0 ? 'pl-pos' : 'pl-neg'}">${v
 function escolherMesDividendo(mes) {
   divMesEscolhido = mes;
   renderDividendos(_divDocs, getRate());
-  document.querySelector(`.div-barra[data-mes="${mes}"]`)?.focus({ preventScroll: true });
+  document.querySelector(`#div-evolucao .div-barra[data-mes="${mes}"]`)?.focus({ preventScroll: true });
 }
 
 // Bloco da Carteira

@@ -262,7 +262,7 @@
           </details>
         </div>
 
-        <!-- 2b. SEUS APORTES: este mês e o anterior, montado pelo app com os registros -->
+        <!-- 2b. SEUS APORTES: últimos 6 meses, montado pelo app com os registros -->
         <div class="card" id="aportes-card" style="display:none">
           <div class="section-title">Seus aportes</div>
           <div id="aportes-meses"></div>
@@ -438,6 +438,11 @@
                 <label class="form-label" for="f-preco">Preço por cota <span class="form-hint">opcional</span></label>
                 <input class="form-input" id="f-preco" type="number" step="0.01" placeholder="ex: 9,98">
               </div>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="f-data">Data</label>
+              <input class="form-input" id="f-data" type="date" min="2020-01-01" onchange="avisarMesDoRegistro()">
+              <div class="form-aviso" id="f-data-aviso" role="status" hidden></div>
             </div>
             <div class="form-row">
               <label class="form-label" for="f-nota">Nota <span class="form-hint">opcional</span></label>

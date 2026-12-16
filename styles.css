@@ -260,14 +260,11 @@ a:hover { text-decoration: underline; }
 .pl-pos, .ws-value.pl-pos { color: var(--pos); }
 .pl-neg, .ws-value.pl-neg { color: var(--red); }
 
-/* Seus aportes (mês atual e anterior) */
-.mes-aporte + .mes-aporte { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--bdr); }
-.mes-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
-.mes-nome { display: inline-block; font-size: 14px; font-weight: 600; color: var(--txt2); }
-.mes-nome::first-letter { text-transform: uppercase; }
-.mes-obs { font-size: 12px; font-weight: 500; color: var(--muted); }
-.mes-topo strong { font-size: 16px; font-weight: 600; color: var(--txt); }
-.mes-linha { font-size: 13px; color: var(--muted); line-height: 1.6; }
+/* Seus aportes: usa as barras dos dividendos, com a linha do plano */
+.apo-destaque { min-height: 0; }
+.apo-plano { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--muted); pointer-events: none; }
+.apo-chave { width: 16px; border-top: 1px dashed var(--muted); }
+#aportes-meses .div-legenda { margin-bottom: 0; }
 
 /* ── 2. METAS ── */
 .metas-card { display: flex; flex-direction: column; justify-content: center; gap: 20px; }
@@ -402,10 +399,11 @@ a:hover { text-decoration: underline; }
 .div-barra { flex: 1 1 0; max-width: 96px; min-width: 0; padding: 0; background: none; border: none; border-radius: var(--r-sm); font: inherit; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .div-area { display: flex; align-items: flex-end; justify-content: center; position: relative; height: 128px; padding-top: 18px; border-bottom: 1px solid var(--bdr2); }
 .div-cheia, .div-previsto { width: 62%; max-width: 40px; border-radius: 4px 4px 0 0; }
-.div-cheia { position: relative; background: var(--accent); opacity: .5; transition: opacity .15s var(--ease); }
+.div-cheia { position: relative; background: rgba(79,142,255,.5); transition: background .15s var(--ease); }
 .div-previsto { position: absolute; bottom: 0; border: 1px dashed var(--muted2); border-bottom: none; max-height: calc(100% - 18px); }
-.div-barra:hover .div-cheia, .div-barra[aria-pressed="true"] .div-cheia { opacity: 1; }
-.div-rotulo { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 3px; font-size: 11px; color: var(--txt); white-space: nowrap; }
+.div-barra:hover .div-cheia, .div-barra[aria-pressed="true"] .div-cheia { background: var(--accent); }
+.div-barra[aria-pressed="true"] .div-rotulo { color: var(--txt); }
+.div-rotulo { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; padding: 0 3px; font-size: 11px; line-height: 14px; color: var(--muted); background: var(--surf); white-space: nowrap; }
 .div-mes { display: block; padding: 6px 0; font-size: 11px; }
 .div-barra[aria-pressed="true"] .div-mes { color: var(--txt); font-weight: 600; }
 .div-legenda { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 14px; }
@@ -561,6 +559,10 @@ textarea::placeholder { color: var(--muted2); }
 .form-select optgroup { color: var(--muted); font-style: normal; }
 .form-select option { color: var(--txt); }
 .form-input:focus, .form-select:focus { border-color: rgba(79,142,255,.55); box-shadow: 0 0 0 3px var(--glow); }
+/* Data: o Safari do iPhone estoura a largura e centraliza o texto por conta própria */
+input[type="date"].form-input { -webkit-appearance: none; appearance: none; min-width: 0; min-height: 44px; }
+input[type="date"].form-input::-webkit-date-and-time-value { text-align: left; }
+.form-aviso { font-size: 12px; color: var(--amber); margin-top: 6px; }
 .form-input::placeholder { color: var(--muted2); }
 .form-input[readonly] { background: transparent; color: var(--txt2); cursor: default; }
 .form-input[readonly]:focus { box-shadow: none; border-color: var(--bdr2); }

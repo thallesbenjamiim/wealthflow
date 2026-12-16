@@ -69,7 +69,8 @@ function comTeste(docs) {
   if (!TEST_MODE) return docs;
   return [...testAportes.filter(d => !d._excluido), ...docs]
     .filter(d => !testOverrides[d._id]?.excluido)
-    .map(d => testOverrides[d._id]?.dados ? { ...d, ...testOverrides[d._id].dados } : d);
+    .map(d => testOverrides[d._id]?.dados ? { ...d, ...testOverrides[d._id].dados } : d)
+    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)); // mesma ordem do Firebase
 }
 
 // Histórico completo, do mais recente para o mais antigo. Dá erro se não carregar.

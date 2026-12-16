@@ -350,7 +350,7 @@ function showPage(id) {
   if (id === 'dashboard' && portfolioLoaded && cotacoesProntas) renderEvolution(_lastTotalEur); // na largura certa da tela
   if (id === 'agentes') initAgents();
   if (id === 'aportar') {
-    loadHistorico(); renderAporteGuide();
+    loadHistorico(); renderAporteGuide(); conferirDataDoFormulario();
     // Mostra na hora o que já está em memória; se passou de 5 min, relê tudo por trás (outro aparelho pode ter registrado algo)
     if (Date.now() - _aportesEm > APORTES_VALIDADE) carregarDados();
   }

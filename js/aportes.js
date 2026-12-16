@@ -71,47 +71,51 @@ function resumoAportesDoMes(docs, mesKey, rate) {
   return { totalEur: total, brEur: br, intlEur: intl, brPct, intlPct: total > 0 ? 100 - brPct : 0, bitcoinEur: bitcoin };
 }
 
-// "Seus aportes" do Início: o mês atual e o anterior, só com o que foi registrado em cada um
+// "Seus aportes" do Início: uma barra por mês (últimos 6) com o que foi registrado, e a linha do plano
+let aporteMesEscolhido = null; // mês tocado no gráfico (null = o mês atual)
+let _aportesMesesDocs = null;  // histórico do último desenho, para redesenhar ao tocar
+
+function escolherMesAporte(mes) {
+  aporteMesEscolhido = mes;
+  mostrarAportesDosMeses(_aportesMesesDocs, getRate());
+  document.querySelector(`#aportes-meses .div-barra[data-mes="${mes}"]`)?.focus({ preventScroll: true });
+}
+
 function mostrarAportesDosMeses(docs, rate) {
   const card = document.getElementById('aportes-card');
   if (!card) return;
+  _aportesMesesDocs = docs;
   // Sem o histórico (ou antes do primeiro registro) não dá para afirmar que não houve aporte
-  const meses = [0, -1].map(n => currentMonthKey(n)).filter(mes => (docs || []).some(d => monthKeyOf(d.data) && monthKeyOf(d.data) <= mes));
+  const meses = [-5, -4, -3, -2, -1, 0].map(n => currentMonthKey(n))
+    .filter(mes => (docs || []).some(d => monthKeyOf(d.data) && monthKeyOf(d.data) <= mes))
+    .map(mes => ({ mes, ...resumoAportesDoMes(docs, mes, rate) }));
   card.style.display = meses.length ? '' : 'none';
-  document.getElementById('aportes-meses').innerHTML = meses.map(mes => linhaDoMes(docs, mes, rate)).join('');
-}
+  if (!meses.length) return;
 
-function linhaDoMes(docs, mes, rate) {
-  const m = resumoAportesDoMes(docs, mes, rate);
-  const doMes = docs.filter(d => monthKeyOf(d.data) === mes && d.tipo !== 'ajuste');
-  const atual = mes === currentMonthKey();
-  const plano = profileData.aporteMensalEur || 0, dif = m.totalEur - plano;
+  const plano = profileData.aporteMensalEur || 0;
+  const sel = meses.find(m => m.mes === aporteMesEscolhido) || meses[meses.length - 1];
+  const atual = sel.mes === currentMonthKey(), dif = sel.totalEur - plano;
   const eur = v => `<span class="mval">€${fmtNum(v)}</span>`;
-  const linhas = [];
+  const comparacao = !plano ? ''
+    : !sel.totalEur ? `Plano: ${eur(plano)}`
+    : Math.abs(dif) < plano * 0.02 ? `Dentro do plano de ${eur(plano)}`
+    : `${eur(Math.abs(dif))} ${dif > 0 ? 'acima' : 'abaixo'} do plano de ${eur(plano)}`;
 
-  if (m.totalEur > 0) {
-    const comparacao = !plano ? '' : Math.abs(dif) < plano * 0.02 ? `Dentro do plano de ${eur(plano)}` : `${eur(Math.abs(dif))} ${dif > 0 ? 'acima' : 'abaixo'} do plano de ${eur(plano)}`;
-    if (comparacao) linhas.push(comparacao);
-    linhas.push(`Brasil ${m.brPct}% (${eur(m.brEur)}) · Internacional ${m.intlPct}% (${eur(m.intlEur)})`);
-  } else if (plano) linhas.push(`Plano: ${eur(plano)}`);
-
-  // Só o que teve registro no mês
-  const emEur = d => (parseFloat(d.valor) || 0) / (d.moeda === 'EUR' ? 1 : d.cambio || rate);
-  const soma = (filtro, f) => doMes.filter(filtro).reduce((s, d) => s + f(d), 0);
-  const dividendos = soma(d => d.ativo === 'Dividendo', d => (parseFloat(d.valor) || 0) * (d.moeda === 'EUR' ? d.cambio || rate : 1));
-  const depositos = soma(d => d.ativo === 'Reserva' && d.tipo !== 'retirada', emEur);
-  const retiradas = soma(d => d.ativo === 'Reserva' && d.tipo === 'retirada', emEur);
-  const outros = [
-    dividendos > 0 && `Dividendos: <span class="mval">R$${fmtNum(dividendos)}</span>`,
-    m.bitcoinEur > 0 && `Bitcoin, fora do plano: ${eur(m.bitcoinEur)}`,
-    depositos > 0 && `Guardado na Reserva: ${eur(depositos)}`,
-    retiradas > 0 && `Retirado da Reserva: ${eur(retiradas)}`
-  ].filter(Boolean);
-
-  return `<div class="mes-aporte">
-    <div class="mes-topo"><span class="mes-nome">${nomeMes(mes, { month: 'long' })}${atual ? ' <span class="mes-obs">até agora</span>' : ''}</span><strong>${m.totalEur > 0 ? eur(m.totalEur) : 'Nenhum aporte'}</strong></div>
-    ${[...linhas, ...outros].map(l => `<div class="mes-linha">${l}</div>`).join('')}
-  </div>`;
+  const max = Math.max(plano, ...meses.map(m => m.totalEur), 1);
+  document.getElementById('aportes-meses').innerHTML = `
+    <div class="div-destaque apo-destaque" aria-live="polite">
+      <div class="mc-label">${nomeMes(sel.mes, { month: 'long', year: 'numeric' })}${atual ? ', até agora' : ''}</div>
+      <div class="div-valor">${sel.totalEur > 0 ? eur(sel.totalEur) : 'Nenhum aporte'}</div>
+      ${comparacao ? `<div class="div-linha">${comparacao}</div>` : ''}
+      ${sel.bitcoinEur > 0 ? `<div class="div-motivo">Mais ${eur(sel.bitcoinEur)} em Bitcoin, fora do plano.</div>` : ''}
+    </div>
+    <div class="div-barras" role="group" aria-label="Aportes por mês. Escolha um mês para ver os detalhes.">
+      ${meses.map(m => `<button type="button" class="div-barra" data-mes="${m.mes}" aria-pressed="${m === sel}" aria-label="${nomeMes(m.mes, { month: 'long', year: 'numeric' })}: ${m.totalEur > 0 ? '€' + fmtNum(m.totalEur) : 'nenhum aporte'}" onclick="escolherMesAporte('${m.mes}')">
+          <span class="div-area">${plano ? `<span class="apo-plano" style="bottom:calc((100% - 18px) * ${(plano / max).toFixed(4)})"></span>` : ''}<span class="div-cheia" style="height:${m.totalEur > 0 ? Math.max(2, m.totalEur / max * 100).toFixed(1) : 0}%"><span class="div-rotulo mval">${fmtNum(m.totalEur, 0)}</span></span></span>
+          <span class="div-mes">${nomeMes(m.mes, { month: 'short' })}</span>
+        </button>`).join('')}
+    </div>
+    ${plano ? `<div class="div-legenda"><span class="apo-chave"></span><span>Plano: ${eur(plano)} por mês</span></div>` : ''}`;
 }
 
 // Ritmo real de aporte: média por mês dos últimos 6 meses fechados (ou desde o 1º aporte, se
@@ -178,6 +182,43 @@ function onAtivoChange() {
   if (rowReserva) rowReserva.style.display = ativo === 'Reserva' ? '' : 'none';
 }
 
+// ── Data do registro ── vem com hoje; quem registra depois troca para o dia em que aconteceu.
+const hojeISO = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
+
+function dataDoFormularioHoje() {
+  const el = document.getElementById('f-data');
+  if (!el) return;
+  el.value = el.max = el.dataset.padrao = hojeISO();
+  avisarMesDoRegistro();
+}
+
+// Ao abrir a página: atualiza o "hoje" (o app pode ter ficado aberto de um dia para o outro),
+// sem mexer numa data que você já trocou
+function conferirDataDoFormulario() {
+  const el = document.getElementById('f-data');
+  if (!el) return;
+  if (!el.value || el.value === el.dataset.padrao) dataDoFormularioHoje();
+  else el.max = hojeISO();
+}
+
+// Deixa claro em que mês o registro vai contar quando a data não é deste mês
+function avisarMesDoRegistro() {
+  const v = document.getElementById('f-data').value, aviso = document.getElementById('f-data-aviso');
+  const outroMes = /^\d{4}-\d{2}-\d{2}$/.test(v) && v < hojeISO() && v.slice(0, 7) !== currentMonthKey();
+  aviso.hidden = !outroMes;
+  if (outroMes) aviso.textContent = `Vai contar em ${nomeMes(v.slice(0, 7), { month: 'long', year: 'numeric' })}.`;
+}
+
+// Momento do registro: agora, ou o dia escolhido na hora atual (assim dois registros do mesmo dia
+// ficam na ordem em que foram feitos). null = data vazia, futura ou absurda
+function momentoDoRegistro() {
+  const el = document.getElementById('f-data'), agora = new Date();
+  if (el.value === el.dataset.padrao || el.value === hojeISO()) return agora;
+  if (!el.value || el.value > hojeISO() || el.value < '2020-01-01') return null;
+  const [a, m, d] = el.value.split('-').map(Number);
+  return new Date(a, m - 1, d, agora.getHours(), agora.getMinutes(), agora.getSeconds(), agora.getMilliseconds());
+}
+
 async function registrarAporte() {
   // Nada é registrado sobre os últimos números salvos: espera a carteira do Firebase e o câmbio do dia
   const btnEnviar = document.getElementById('aporteSubmitBtn');
@@ -195,6 +236,13 @@ async function registrarAporte() {
   const tipoReserva = ativo === 'Reserva' ? document.getElementById('f-tipo-reserva').value : null;
 
   if (!valor || valor <= 0) { showToast('⚠️ Coloque um valor válido!'); return; }
+  const quando = momentoDoRegistro();
+  if (!quando) { showToast('⚠️ Confira a data: ela não pode ficar vazia nem no futuro.'); return; }
+  const deHoje = quando.toDateString() === new Date().toDateString();
+  if (ativo === 'Bitcoin' && !deHoje && !(parseFloat(qtd) > 0)) {
+    showToast('⚠️ Para Bitcoin de outro dia, informe a quantidade: o app só sabe a cotação de agora.');
+    return;
+  }
   if (COTA_ASSETS.includes(ativo) && !(parseFloat(qtd) > 0)) {
     showToast('⚠️ Informe a quantidade de cotas — obrigatória para ' + ativo + '!');
     return;
@@ -250,12 +298,12 @@ async function registrarAporte() {
       tipo: tipoReserva,
       cambio,
       ...(qtdEstimada ? { qtdEstimada: true } : {}),
-      data: new Date().toISOString(),
-      timestamp: Date.now()
+      data: quando.toISOString(),
+      timestamp: quando.getTime()
     };
 
     if (TEST_MODE) {
-      testAportes.unshift({ ...aporteDoc, _id: 'teste-' + aporteDoc.timestamp });
+      testAportes.unshift({ ...aporteDoc, _id: 'teste-' + Date.now() });
       applyAporteToPortfolio(portfolioData, aporteDoc, 1);
     } else {
       // Grava o aporte E atualiza a carteira numa única transação: relê a carteira do Firebase
@@ -270,14 +318,16 @@ async function registrarAporte() {
     document.getElementById('f-qtd').value = '';
     document.getElementById('f-nota').value = '';
     document.getElementById('f-preco').value = '';
+    dataDoFormularioHoje();
 
     // A confirmação mostra o que você registrou de verdade no mês (não o valor do plano)
     let resumo = '';
     try {
       if (ehAporte(aporteDoc)) {
-        const m = resumoAportesDoMes(await loadAportesForEvo(), currentMonthKey(), getRate());
+        const mes = monthKeyOf(aporteDoc.data);
+        const m = resumoAportesDoMes(await loadAportesForEvo(), mes, getRate());
         const plano = profileData.aporteMensalEur;
-        if (m.totalEur > 0) resumo = ` · este mês: €${fmtNum(m.totalEur, 0)}${plano ? ` (plano €${fmtNum(plano, 0)})` : ''} · ${m.brPct}% Brasil / ${m.intlPct}% Internacional`;
+        if (m.totalEur > 0) resumo = ` · ${mes === currentMonthKey() ? 'este mês' : nomeMes(mes, { month: 'long' })}: €${fmtNum(m.totalEur, 0)}${plano ? ` (plano €${fmtNum(plano, 0)})` : ''} · ${m.brPct}% Brasil / ${m.intlPct}% Internacional`;
       }
     } catch (e) { console.error(e); }
     showToast((TEST_MODE ? '🧪 Aporte de TESTE registrado — não foi salvo' : '✓ Aporte registrado') + resumo);
