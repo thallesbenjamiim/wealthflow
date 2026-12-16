@@ -1,4 +1,4 @@
-// WealthFlow — Insight do dia, resumo do mês e análise da carteira com IA.
+// WealthFlow — Insight do dia e análise da carteira com IA; resumo do mês montado pelo app.
 // Script clássico: compartilha o escopo global com os demais arquivos de js/ (carregados em ordem pelo index.html).
 // O app acompanha a carteira: a IA descreve e explica os números, nunca diz o que comprar ou vender.
 
@@ -39,46 +39,48 @@ async function loadDailyInsight() {
   } catch (e) { card.style.display = 'none'; }
 }
 
-// 📄 Resumo do mês anterior — extrato inteligente, gerado 1x quando o mês vira
-async function loadMonthlySummary() {
+// 📄 Resumo do mês anterior — montado pelo app com os registros, sem IA: a IA chegou a descrever o
+// plano como se fosse um aporte feito. Refeito a cada atualização do Início, nunca guardado.
+function mostrarResumoDoMes(docs, rate) {
   const card = document.getElementById('month-summary-card');
   if (!card) return;
-  if (!apiKey && !geminiKey) return;
+  const mes = currentMonthKey(-1);
+  // Antes do primeiro registro não há mês para resumir (e sem o histórico não dá para afirmar nada)
+  if (!(docs || []).some(d => monthKeyOf(d.data) && monthKeyOf(d.data) <= mes)) { card.style.display = 'none'; return; }
 
-  const now = new Date();
-  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const prevKey = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
-  const monthLabel = prev.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-  const KEY = 'wf_month_summary';
+  const doMes = docs.filter(d => monthKeyOf(d.data) === mes);
+  const m = resumoAportesDoMes(docs, mes, rate);
+  const nome = nomeMes(mes, { month: 'long' });
+  const plano = profileData.aporteMensalEur || 0;
+  const eur = v => `<span class="mval">€${fmtNum(v)}</span>`;
+  const linhas = [];
 
-  const show = text => {
-    document.getElementById('ms-tag').textContent = monthLabel;
-    document.getElementById('ms-text').innerHTML = mdLite(text);
-    card.style.display = '';
-  };
+  if (m.totalEur > 0) {
+    const dif = m.totalEur - plano;
+    const comparacao = !plano ? '' : Math.abs(dif) < plano * 0.02 ? `, dentro do plano de ${eur(plano)}` : `, ${eur(Math.abs(dif))} ${dif > 0 ? 'acima' : 'abaixo'} do plano de ${eur(plano)}`;
+    linhas.push(`<strong>Você aportou ${eur(m.totalEur)} em ${nome}</strong>${comparacao}.`);
+    linhas.push(`Brasil ${m.brPct}% (${eur(m.brEur)}) · Internacional ${m.intlPct}% (${eur(m.intlEur)}).`);
+  } else {
+    linhas.push(`<strong>Nenhum aporte registrado em ${nome}.</strong>${plano ? ` O plano era ${eur(plano)}.` : ''}`);
+  }
 
-  try {
-    const c = JSON.parse(localStorage.getItem(KEY));
-    if (c && c.month === prevKey && c.text) { show(c.text); return; }
-  } catch {}
+  // Só o que teve registro no mês
+  const emEur = d => (parseFloat(d.valor) || 0) / (d.moeda === 'EUR' ? 1 : d.cambio || rate);
+  const soma = (lista, f) => lista.reduce((s, d) => s + f(d), 0);
+  const dividendos = soma(doMes.filter(d => d.ativo === 'Dividendo'), d => (parseFloat(d.valor) || 0) * (d.moeda === 'EUR' ? d.cambio || rate : 1));
+  const reserva = doMes.filter(d => d.ativo === 'Reserva');
+  const depositos = soma(reserva.filter(d => d.tipo !== 'retirada'), emEur), retiradas = soma(reserva.filter(d => d.tipo === 'retirada'), emEur);
+  const outros = [
+    dividendos > 0 && `dividendos <span class="mval">R$${fmtNum(dividendos)}</span>`,
+    m.bitcoinEur > 0 && `Bitcoin ${eur(m.bitcoinEur)} (fora do plano)`,
+    depositos > 0 && `${eur(depositos)} guardados na Reserva`,
+    retiradas > 0 && `${eur(retiradas)} retirados da Reserva`
+  ].filter(Boolean);
+  if (outros.length) linhas.push(`Também em ${nome}: ${outros.join(' · ')}.`);
 
-  const docs = await loadAportesForEvo().catch(() => null);
-  if (!docs) return;
-  const doMes = (docs || []).filter(d => monthKeyOf(d.data) === prevKey);
-  // Separa o que é aporte (regra única: ehAporte, em ativos.js) do resto — Bitcoin, dividendo e
-  // Reserva. Depósitos antigos na Caixinha ficam fora: o dinheiro dela conta quando vira a compra de um ativo
-  const aportes = doMes.filter(ehAporte);
-  const outros = doMes.filter(d => !ehAporte(d) && d.ativo !== 'Caixinha');
-  if (!aportes.length && !outros.length) return; // sem movimentos no mês anterior — nada a resumir
-
-  const fmtDoc = d => `${d.ativo}${d.ativo === 'Reserva' ? (d.tipo === 'retirada' ? ' (retirada)' : ' (depósito)') : ''} ${d.moeda === 'EUR' ? '€' : 'R$'}${d.valor}${d.qtd ? ' (' + d.qtd + (d.ativo === 'Bitcoin' ? ' BTC' : ' cotas') + ')' : ''}`;
-  const m = resumoAportesDoMes(docs, prevKey, getRate());
-  try {
-    const prompt = `Resuma o mês de ${monthLabel} do investidor em UM parágrafo de no máximo 70 palavras, tom de extrato inteligente. APORTES: ${aportes.length ? `${aportes.map(fmtDoc).join('; ')} — total €${fmtNum(m.totalEur)} (${m.brPct}% Brasil / ${m.intlPct}% Internacional)` : 'nenhum'}. OUTROS MOVIMENTOS (não contam como aporte): ${outros.length ? outros.map(fmtDoc).join('; ') : 'nenhum'}. Compare o total aportado com o plano de €${profileData.aporteMensalEur}/mês (€${profileData.aporteBrEur} Brasil + €${profileData.aporteIntlEur} Internacional). Texto corrido, sem listas, sem saudação e sem recomendar compra ou venda.`;
-    const text = await callAI(getAssistantSystem() + '\n\n' + getProfile(), [{ role: 'user', content: prompt }], 200);
-    localStorage.setItem(KEY, JSON.stringify({ month: prevKey, text }));
-    show(text);
-  } catch (e) {}
+  document.getElementById('ms-tag').textContent = nomeMes(mes, { month: 'long', year: 'numeric' });
+  document.getElementById('ms-text').innerHTML = linhas.map(l => `<div>${l}</div>`).join('');
+  card.style.display = '';
 }
 
 // 🔍 Análise da carteira — sob demanda e descritiva: mostra o que os números dizem, sem recomendar

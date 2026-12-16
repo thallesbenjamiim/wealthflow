@@ -175,9 +175,9 @@ async function init() {
   if (paginaInicial && pageTitles[paginaInicial]) showPage(paginaInicial);
   await tudo;
   renderAlertas();
-  // Inteligência embutida (fase 3): geradas 1x/dia e 1x/mês, com cache — custo mínimo
+  // Inteligência embutida (fase 3): gerada 1x/dia, com cache — custo mínimo
   loadDailyInsight();
-  loadMonthlySummary();
+  try { localStorage.removeItem('wf_month_summary'); } catch {} // resumo antigo, escrito pela IA
   setInterval(loadMarketData, 5 * 60 * 1000);
 }
 
