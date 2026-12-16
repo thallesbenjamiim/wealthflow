@@ -71,6 +71,49 @@ function resumoAportesDoMes(docs, mesKey, rate) {
   return { totalEur: total, brEur: br, intlEur: intl, brPct, intlPct: total > 0 ? 100 - brPct : 0, bitcoinEur: bitcoin };
 }
 
+// "Seus aportes" do Início: o mês atual e o anterior, só com o que foi registrado em cada um
+function mostrarAportesDosMeses(docs, rate) {
+  const card = document.getElementById('aportes-card');
+  if (!card) return;
+  // Sem o histórico (ou antes do primeiro registro) não dá para afirmar que não houve aporte
+  const meses = [0, -1].map(n => currentMonthKey(n)).filter(mes => (docs || []).some(d => monthKeyOf(d.data) && monthKeyOf(d.data) <= mes));
+  card.style.display = meses.length ? '' : 'none';
+  document.getElementById('aportes-meses').innerHTML = meses.map(mes => linhaDoMes(docs, mes, rate)).join('');
+}
+
+function linhaDoMes(docs, mes, rate) {
+  const m = resumoAportesDoMes(docs, mes, rate);
+  const doMes = docs.filter(d => monthKeyOf(d.data) === mes && d.tipo !== 'ajuste');
+  const atual = mes === currentMonthKey();
+  const plano = profileData.aporteMensalEur || 0, dif = m.totalEur - plano;
+  const eur = v => `<span class="mval">€${fmtNum(v)}</span>`;
+  const linhas = [];
+
+  if (m.totalEur > 0) {
+    const comparacao = !plano ? '' : Math.abs(dif) < plano * 0.02 ? `Dentro do plano de ${eur(plano)}` : `${eur(Math.abs(dif))} ${dif > 0 ? 'acima' : 'abaixo'} do plano de ${eur(plano)}`;
+    if (comparacao) linhas.push(comparacao);
+    linhas.push(`Brasil ${m.brPct}% (${eur(m.brEur)}) · Internacional ${m.intlPct}% (${eur(m.intlEur)})`);
+  } else if (plano) linhas.push(`Plano: ${eur(plano)}`);
+
+  // Só o que teve registro no mês
+  const emEur = d => (parseFloat(d.valor) || 0) / (d.moeda === 'EUR' ? 1 : d.cambio || rate);
+  const soma = (filtro, f) => doMes.filter(filtro).reduce((s, d) => s + f(d), 0);
+  const dividendos = soma(d => d.ativo === 'Dividendo', d => (parseFloat(d.valor) || 0) * (d.moeda === 'EUR' ? d.cambio || rate : 1));
+  const depositos = soma(d => d.ativo === 'Reserva' && d.tipo !== 'retirada', emEur);
+  const retiradas = soma(d => d.ativo === 'Reserva' && d.tipo === 'retirada', emEur);
+  const outros = [
+    dividendos > 0 && `Dividendos: <span class="mval">R$${fmtNum(dividendos)}</span>`,
+    m.bitcoinEur > 0 && `Bitcoin, fora do plano: ${eur(m.bitcoinEur)}`,
+    depositos > 0 && `Guardado na Reserva: ${eur(depositos)}`,
+    retiradas > 0 && `Retirado da Reserva: ${eur(retiradas)}`
+  ].filter(Boolean);
+
+  return `<div class="mes-aporte">
+    <div class="mes-topo"><span class="mes-nome">${nomeMes(mes, { month: 'long' })}${atual ? ' <span class="mes-obs">até agora</span>' : ''}</span><strong>${m.totalEur > 0 ? eur(m.totalEur) : 'Nenhum aporte'}</strong></div>
+    ${[...linhas, ...outros].map(l => `<div class="mes-linha">${l}</div>`).join('')}
+  </div>`;
+}
+
 // Ritmo real de aporte: média por mês dos últimos 6 meses fechados (ou desde o 1º aporte, se
 // houver menos). Sem nenhum mês fechado ainda, vale o aporte do plano (Perfil).
 function ritmoDeAporte(docs, rate) {
@@ -242,7 +285,6 @@ async function registrarAporte() {
     renderAporteGuide();
     updateDashboard(getRate());
     renderAlertas();    // o lembrete do aporte do mês some na hora
-    loadDailyInsight(); // o insight do dia passa a considerar este aporte
 
   } catch (e) {
     showToast('❌ Erro ao salvar. Verifique a conexão.');

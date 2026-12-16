@@ -209,7 +209,7 @@ async function updateDashboard(cambio) {
   }
 
   mostrarDividendosNoInicio(invDocs, rate);
-  mostrarResumoDoMes(invDocs, rate);
+  mostrarAportesDosMeses(invDocs, rate);
 
   // ── 2. META (meta editável no Perfil, em reais, convertida dinamicamente pela cotação do dia) ──
   const goalTargetEur = GOAL_TARGET_BRL / rate;

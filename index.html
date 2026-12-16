@@ -262,13 +262,10 @@
           </details>
         </div>
 
-        <!-- 1b. INSIGHT DO DIA (gerado 1x/dia pela IA, com cache) -->
-        <div class="insight-card" id="insight-card" style="display:none">
-          <span class="insight-icon"><svg class="i" width="16" height="16"><use href="#i-lightbulb"/></svg></span>
-          <div>
-            <div class="insight-label">Insight do dia</div>
-            <div class="insight-text" id="insight-text"></div>
-          </div>
+        <!-- 2b. SEUS APORTES: este mês e o anterior, montado pelo app com os registros -->
+        <div class="card" id="aportes-card" style="display:none">
+          <div class="section-title">Seus aportes</div>
+          <div id="aportes-meses"></div>
         </div>
 
         <!-- 3. METAS: longo prazo + reserva de emergência -->
@@ -307,12 +304,6 @@
             <div class="alloc-ref-text" id="alloc-ref-text"></div>
             <div class="alloc-hoje" id="alloc-hoje"></div>
           </div>
-        </div>
-
-        <!-- 5. RESUMO DO MÊS ANTERIOR (montado pelo app com os registros) -->
-        <div class="card evo-card" id="month-summary-card" style="display:none">
-          <div class="section-title">Resumo do mês <span class="stag" id="ms-tag"></span></div>
-          <div id="ms-text" class="prose"></div>
         </div>
 
       </div>
