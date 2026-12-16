@@ -9,13 +9,13 @@ async function seedMayAportes() {
   if (localStorage.getItem('wf_aportes_may2026')) return;
   const db = window._db;
   if (!db) return;
-  const { collection, addDoc, getDocs } = window._dbFns;
+  const { collection, addDoc } = window._dbFns;
 
   // Guarda contra reseed: localStorage não é confiável (novo device/browser sempre está vazio),
   // então confirma no próprio Firestore se o lote inicial já existe antes de inserir de novo.
   try {
-    const existing = await getDocs(collection(db, 'aportes'));
-    const alreadySeeded = existing.docs.some(d => d.data().data === '2026-05-28' && d.data().nota === 'Primeiro aporte');
+    const existing = _aportes || await buscarAportes();
+    const alreadySeeded = existing.some(d => d.data === '2026-05-28' && d.nota === 'Primeiro aporte');
     if (alreadySeeded) {
       localStorage.setItem('wf_aportes_may2026', '1');
       return;
@@ -32,7 +32,7 @@ async function seedMayAportes() {
   ];
   try {
     for (const e of entries) await addDoc(collection(db, 'aportes'), e);
-    _evoAportes = null;
+    invalidarAportes();
     localStorage.setItem('wf_aportes_may2026', '1');
     showToast('✓ Aportes iniciais de maio registrados!');
     renderEvolution(_lastTotalEur);
@@ -92,7 +92,8 @@ function ritmoDeAporte(docs, rate) {
 async function renderAporteGuide() {
   const textEl = document.getElementById('guide-text');
   if (!textEl) return;
-  const docs = await loadAportesForEvo().catch(() => []);
+  const docs = await loadAportesForEvo().catch(() => null);
+  if (!docs) { textEl.textContent = 'O histórico de aportes não carregou — verifique a conexão.'; return; }
   const m = resumoAportesDoMes(docs, currentMonthKey(), getRate());
   const plano = profileData.aporteMensalEur;
   const pb = planoBrPct();
@@ -135,6 +136,14 @@ function onAtivoChange() {
 }
 
 async function registrarAporte() {
+  // Nada é registrado sobre os últimos números salvos: espera a carteira do Firebase e o câmbio do dia
+  const btnEnviar = document.getElementById('aporteSubmitBtn');
+  if (btnEnviar.disabled) return;
+  btnEnviar.disabled = true;
+  const pronta = await carteiraPronta().catch(() => false);
+  btnEnviar.disabled = false;
+  if (!pronta) return;
+
   const ativo = document.getElementById('f-ativo').value;
   const valor = parsePtBrNumber(document.getElementById('f-valor').value);
   const moeda = document.getElementById('f-moeda').value;
@@ -183,7 +192,8 @@ async function registrarAporte() {
     // Bitcoin sem quantidade: estima pela cotação do momento e GRAVA no registro — assim,
     // se este aporte for editado ou excluído, dá para desfazer exatamente a mesma quantidade
     if (ativo === 'Bitcoin' && !(parseFloat(qtd) > 0)) {
-      const btcPrice = await fetchBTCPriceEUR();
+      // Vai para o registro: só serve cotação de agora, nunca a última salva no aparelho
+      const btcPrice = btcAoVivo() ? btcPriceEur : await atualizarBTC();
       if (btcPrice) {
         const vEur = moeda === 'BRL' ? valor / cambio : valor;
         qtdFinal = (vEur / btcPrice).toFixed(8);
@@ -212,7 +222,6 @@ async function registrarAporte() {
       const novoRef = doc(collection(window._db, 'aportes'));
       await updatePortfolioAtomic(p => applyAporteToPortfolio(p, aporteDoc, 1), tx => tx.set(novoRef, aporteDoc));
     }
-    _evoAportes = null; // invalida o cache para o gráfico de evolução refletir este aporte
 
     document.getElementById('f-valor').value = '';
     document.getElementById('f-qtd').value = '';
@@ -319,13 +328,21 @@ function applyAporteToPortfolio(p, a, sign = 1) {
 // Lê portfolio/main do Firebase, aplica a mudança e grava — tudo numa transação.
 // Evita que um aparelho com a carteira desatualizada em memória apague o que outro gravou.
 // txExtra (opcional) grava outros documentos (o aporte em si) na MESMA transação.
-async function updatePortfolioAtomic(mutator, txExtra) {
+// conferir (opcional) = { ref, d }: confirma que o registro ainda é o mesmo que está na tela — se
+// outro aparelho já o editou ou excluiu, desfazê-lo de novo estragaria a carteira.
+async function updatePortfolioAtomic(mutator, txExtra, conferir) {
   const db = window._db;
   if (!db || !window._dbFns) throw new Error('Firebase não carregou — verifique a conexão');
   const { doc, runTransaction } = window._dbFns;
   const ref = doc(db, 'portfolio', 'main');
   const fresh = await runTransaction(db, async tx => {
     const snap = await tx.get(ref);
+    if (conferir) {
+      const atual = await tx.get(conferir.ref);
+      if (!atual.exists() || (atual.data().editadoEm || null) !== (conferir.d.editadoEm || null)) {
+        throw Object.assign(new Error('Registro alterado em outro aparelho'), { desatualizado: true });
+      }
+    }
     const base = { ...portfolioData, ...(snap.exists() ? snap.data() : {}) };
     mutator(base);
     base.updated = new Date().toISOString();
@@ -334,6 +351,7 @@ async function updatePortfolioAtomic(mutator, txExtra) {
     return base;
   });
   portfolioData = fresh;
+  invalidarAportes(); // o histórico mudou junto: relê na próxima vez que alguém precisar
   if (lastMarketData) applyLivePrices(lastMarketData); // reaplica as cotações do dia sobre os dados relidos
 }
 
@@ -344,13 +362,25 @@ async function savePortfolio() {
   await setDoc(doc(db, 'portfolio', 'main'), { ...portfolioData, updated: new Date().toISOString() });
 }
 
-async function loadPortfolio() {
-  const db = window._db;
-  const { doc, getDoc } = window._dbFns;
+// perfil: promessa da leitura do perfil, feita ao mesmo tempo
+async function loadPortfolio(perfil) {
   try {
-    const snap = await getDoc(doc(db, 'portfolio', 'main'));
+    const db = window._db;
+    const { doc, getDoc } = window._dbFns;
+    // Carteira, histórico e perfil lidos juntos e aplicados juntos, para a tela nunca misturar novo com antigo
+    let snap, docs, versao;
+    do {
+      versao = _aportesVersao; // se algo for gravado no meio da leitura, lê de novo
+      [snap, docs] = await Promise.all([
+        getDoc(doc(db, 'portfolio', 'main')),
+        buscarAportes().catch(e => { console.error('aportes:', e); return TEST_MODE ? [] : null; }),
+        perfil
+      ]);
+    } while (versao !== _aportesVersao);
+    guardarAportes(docs);
     if (snap.exists()) {
-      portfolioData = { ...portfolioData, ...snap.data() };
+      portfolioData = { ...CARTEIRA_BASE, ...snap.data() };
+      portfolioLoaded = true;
       // Migração v2: corrige qty exata do Bitcoin (0.00118117 confirmado no Revolut)
       if (!portfolioData._migration_v2) {
         portfolioData.bitcoin = 0.00118117;
@@ -401,7 +431,7 @@ async function loadPortfolio() {
               nota: 'Ajuste de custo: compras antigas no Revolut (pré-app)', tipo: null,
               data: '2026-06-15T12:00:00', timestamp: new Date('2026-06-15T12:00:00').getTime()
             });
-            _evoAportes = null;
+            invalidarAportes();
           }
           portfolioData._migration_v6 = true;
           await savePortfolio();
@@ -413,11 +443,12 @@ async function loadPortfolio() {
     }
     // Documento inexistente = primeira vez: os valores iniciais do código viram o ponto de partida
     portfolioLoaded = true;
+    carteiraFresca = true;
     updateDashboard(getRate());
   } catch(e) {
     console.error('Erro ao carregar portfólio:', e);
     const g = document.getElementById('hero-growth');
-    if (g) { g.textContent = 'Não foi possível carregar sua carteira — verifique a conexão e recarregue'; g.style.color = 'var(--amber)'; }
+    if (g && !portfolioLoaded) { g.textContent = 'Não foi possível carregar sua carteira — verifique a conexão e recarregue'; g.style.color = 'var(--amber)'; }
     showToast('❌ Erro ao carregar sua carteira do Firebase');
   }
 }
@@ -444,26 +475,13 @@ function onHistoricoFilterChange() {
   loadHistorico();
 }
 
-// Histórico completo (com id do documento), do mais recente para o mais antigo.
-// Em modo teste, mescla os aportes de teste e as edições/exclusões simuladas.
+// Registros que estão na lista da tela (com id do documento)
 let _historicoDocs = [];
 const testOverrides = {}; // modo teste: id → { excluido } ou { dados } — nada vai para o Firebase
 
+// Para planilha e backup: sempre lê do Firebase na hora
 async function fetchHistoricoDocs() {
-  let docs = [];
-  try {
-    const { collection, getDocs, query, orderBy } = window._dbFns;
-    const snap = await getDocs(query(collection(window._db, 'aportes'), orderBy('timestamp', 'desc')));
-    docs = snap.docs.map(d => ({ ...d.data(), _id: d.id }));
-  } catch (e) {
-    if (!TEST_MODE) throw e; // em modo teste o histórico funciona mesmo sem Firebase
-  }
-  if (TEST_MODE) {
-    docs = [...testAportes.filter(d => !d._excluido), ...docs]
-      .filter(d => !testOverrides[d._id]?.excluido)
-      .map(d => testOverrides[d._id]?.dados ? { ...d, ...testOverrides[d._id].dados } : d);
-  }
-  return docs;
+  return comTeste(await buscarAportes().catch(e => { if (TEST_MODE) return _aportes || []; throw e; }));
 }
 
 function descreverRegistro(d) {
@@ -477,11 +495,12 @@ function descreverRegistro(d) {
   return `${d.ativo}${extra}${d.qtd ? ' · ' + d.qtd + (d.ativo === 'Bitcoin' ? ' BTC' : ' cotas') + (d.qtdEstimada ? ' (estimado)' : '') : ''}${d.viaCaixinha ? ' · pago c/ Caixinha' : ''}`;
 }
 
+// Usa o histórico que já está em memória; só lê do Firebase se ainda não houver
 async function loadHistorico() {
   const list = document.getElementById('historicoList');
   let allDocs = [];
   try {
-    allDocs = await fetchHistoricoDocs();
+    allDocs = await obterHistorico();
   } catch (e) {
     list.innerHTML = '<div class="empty-state">Erro ao carregar histórico.</div>';
     return;
@@ -538,15 +557,23 @@ async function loadHistorico() {
 
 // Atualiza tudo que depende do histórico depois de editar/excluir/ajustar
 function refreshAfterHistoryChange() {
-  _evoAportes = null;
   loadHistorico();
   renderAporteGuide();
   updateDashboard(getRate());
   renderAlertas();
 }
 
+// O registro mudou em outro aparelho: relê tudo em vez de mexer na carteira
+function registroDesatualizado() {
+  showToast('⚠️ Este registro foi alterado em outro aparelho. Atualizei a lista — confira e tente de novo.');
+  invalidarAportes();
+  document.querySelectorAll('.history-item.editing').forEach(el => el.classList.remove('editing'));
+  carregarDados();
+}
+
 // ── EXCLUIR: desfaz o efeito do registro na carteira e apaga o documento, na mesma transação
 async function excluirAporte(id) {
+  if (!await carteiraPronta()) return;
   const d = _historicoDocs.find(x => x._id === id);
   if (!d) return;
   const quando = new Date(d.data).toLocaleDateString('pt-BR');
@@ -563,11 +590,12 @@ async function excluirAporte(id) {
     } else {
       const { doc } = window._dbFns;
       const ref = doc(window._db, 'aportes', id);
-      await updatePortfolioAtomic(p => applyAporteToPortfolio(p, d, -1), tx => tx.delete(ref));
+      await updatePortfolioAtomic(p => applyAporteToPortfolio(p, d, -1), tx => tx.delete(ref), { ref, d });
     }
     showToast(TEST_MODE ? '🧪 Exclusão simulada — nada foi salvo' : '✓ Registro excluído e carteira recalculada');
     refreshAfterHistoryChange();
   } catch (e) {
+    if (e.desatualizado) { registroDesatualizado(); return; }
     console.error(e);
     showToast('❌ Não foi possível excluir. Verifique a conexão.');
   }
@@ -607,6 +635,7 @@ function editarAporte(id) {
 }
 
 async function salvarEdicaoAporte(id) {
+  if (!await carteiraPronta()) return;
   const d = _historicoDocs.find(x => x._id === id);
   if (!d) return;
   const valor = parsePtBrNumber(document.getElementById('e-valor-' + id).value);
@@ -651,11 +680,12 @@ async function salvarEdicaoAporte(id) {
       await updatePortfolioAtomic(p => {
         applyAporteToPortfolio(p, antigo, -1);
         applyAporteToPortfolio(p, novo, 1);
-      }, tx => tx.set(ref, novo));
+      }, tx => tx.set(ref, novo), { ref, d });
     }
     showToast(TEST_MODE ? '🧪 Edição simulada — nada foi salvo' : '✓ Aporte atualizado e carteira recalculada');
     refreshAfterHistoryChange();
   } catch (e) {
+    if (e.desatualizado) { registroDesatualizado(); return; }
     console.error(e);
     showToast('❌ Não foi possível salvar. Verifique a conexão.');
   }
@@ -709,6 +739,7 @@ async function exportarCSV() {
 }
 
 async function exportarBackupJSON() {
+  if (!await carteiraPronta()) return;
   try {
     const docs = await fetchHistoricoDocs();
     const backup = {

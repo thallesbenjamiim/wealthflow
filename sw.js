@@ -1,14 +1,38 @@
-// Service worker do WealthFlow — estratégia network-first:
-// sempre tenta a rede (versão mais nova), cai no cache só quando offline.
-// Assim o PWA nunca fica preso numa versão antiga.
-const CACHE = 'wf-v1';
+// Service worker do WealthFlow — abre pela cópia guardada no aparelho e busca a versão nova por trás.
+// A cada abertura o app INTEIRO é conferido na rede e trocado de uma vez só (nunca metade nova,
+// metade antiga); a versão nova aparece na abertura seguinte. Não é preciso mudar nada aqui a cada
+// publicação: a lista de arquivos sai do próprio index.html.
+const CACHE = 'wf-v2';
+const CACHE_FIREBASE = 'wf-firebase'; // biblioteca do Firebase: o endereço tem a versão, nunca muda
+const FIREBASE = 'https://www.gstatic.com/firebasejs/';
 
-self.addEventListener('install', () => self.skipWaiting());
+async function atualizarCopia() {
+  const buscar = async url => {
+    const r = await fetch(url, { cache: 'no-cache' });
+    // Redirecionado = tela de login da prévia da Vercel, não o app
+    if (!r.ok || r.redirected) throw new Error('não atualizou: ' + url);
+    // Baixa o conteúdo inteiro já aqui: respostas abertas sem ler travam as conexões do navegador
+    return new Response(await r.blob(), { headers: { 'Content-Type': r.headers.get('Content-Type') || '' } });
+  };
+  const index = await buscar('/');
+  const html = await index.clone().text();
+  if (!html.includes('id="appShell"')) throw new Error('index inesperado');
+  const arquivos = [...new Set([...html.matchAll(/(?:src|href)="((?:js|icons)\/[^"]+|styles\.css|manifest\.json)"/g)].map(m => '/' + m[1]))];
+  // Só grava depois que TODOS chegaram
+  const novos = await Promise.all(arquivos.map(async a => [a, await buscar(a)]));
+  const c = await caches.open(CACHE);
+  await Promise.all([['/', index], ...novos].map(([url, r]) => c.put(url, r)));
+}
+
+self.addEventListener('install', e => {
+  self.skipWaiting();
+  e.waitUntil(atualizarCopia().catch(() => {}));
+});
 
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== CACHE_FIREBASE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -35,14 +59,26 @@ self.addEventListener('notificationclick', e => {
 });
 
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  // Só o shell da mesma origem; APIs e domínios externos passam direto
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api')) return;
-  e.respondWith(
-    fetch(e.request).then(r => {
-      const copy = r.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy));
+  const req = e.request;
+  if (req.method !== 'GET') return;
+
+  if (req.url.startsWith(FIREBASE)) {
+    e.respondWith(caches.open(CACHE_FIREBASE).then(async c => {
+      const guardado = await c.match(req.url);
+      if (guardado) return guardado;
+      const r = await fetch(req);
+      if (r.ok) c.put(req.url, r.clone());
       return r;
-    }).catch(() => caches.match(e.request))
-  );
+    }));
+    return;
+  }
+
+  // Só os arquivos do app; APIs e domínios externos passam direto
+  const url = new URL(req.url);
+  if (url.origin !== location.origin || url.pathname.startsWith('/api')) return;
+  const abrindo = req.mode === 'navigate';
+  const chave = abrindo && url.pathname === '/index.html' ? '/' : url.pathname;
+  e.respondWith(caches.open(CACHE).then(c => c.match(chave)).then(r => r || fetch(req)));
+  // Espera a página terminar de abrir antes de trocar a cópia, para não misturar versões
+  if (abrindo) e.waitUntil(new Promise(r => setTimeout(r, 4000)).then(atualizarCopia).catch(() => {}));
 });

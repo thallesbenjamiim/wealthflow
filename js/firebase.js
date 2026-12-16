@@ -1,7 +1,7 @@
 // WealthFlow — conexão com o Firebase (Firestore + Auth). Módulo ES: expõe tudo em window._db/_auth/_dbFns/_authFns.
 
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
-  import { getFirestore, doc, setDoc, getDoc, collection, getDocs, addDoc, orderBy, query, runTransaction } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+  import { getFirestore, doc, setDoc, getDoc, collection, getDocsFromServer, addDoc, orderBy, query, runTransaction } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
   import { getAuth, signInAnonymously, signInWithCustomToken, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 
   const firebaseConfig = {
@@ -19,7 +19,7 @@
   const auth = getAuth(app);
   window._db = db;
   window._auth = auth;
-  window._dbFns = { doc, setDoc, getDoc, collection, getDocs, addDoc, orderBy, query, runTransaction };
+  window._dbFns = { doc, setDoc, getDoc, collection, getDocsFromServer, addDoc, orderBy, query, runTransaction };
   window._authFns = { signInAnonymously, signInWithCustomToken, signOut, onAuthStateChanged };
   window._dbReady = true;
   window.dispatchEvent(new Event('dbready'));

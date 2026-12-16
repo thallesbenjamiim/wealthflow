@@ -183,7 +183,8 @@ function divisao6040(rate) {
 let resumoParaIA = null;
 
 async function updateDashboard(cambio) {
-  if (!portfolioLoaded) return;
+  // Sem carteira ou sem cotações ainda, não mostra nada: um total provisório seria um número errado
+  if (!portfolioLoaded || !cotacoesProntas) return;
   const rate = parseFloat(cambio) || 6.0;
   const brInvested = somaAtivos(ATIVOS_BR) + ipcaValor() + portfolioData.selic;
   const brInvestedEur = brInvested / rate;
@@ -207,7 +208,7 @@ async function updateDashboard(cambio) {
   // Rentabilidade real: valor de mercado vs total aportado (dos registros de aporte)
   const growthEl = document.getElementById('hero-growth');
   const investedEl = document.getElementById('hero-invested');
-  let invDocs = [], inv = {}, investedEur = 0; // reutilizados na previsão da meta e no texto da IA
+  let invDocs = null, inv = {}, investedEur = 0; // reutilizados na previsão da meta e no texto da IA
   try {
     invDocs = await loadAportesForEvo();
     primeiroDeemedDisposal = calcularLotesExitTax(invDocs, rate)[0]?.disposal || null;
@@ -226,8 +227,11 @@ async function updateDashboard(cambio) {
       investedEl.textContent = '—';
     }
   } catch(e) {
+    // Sem o histórico não dá para saber o resultado: traço, nunca um lucro calculado com aportes faltando
     growthEl.textContent = '—';
+    growthEl.style.color = '';
     investedEl.textContent = '—';
+    mostrarEstadoDados();
   }
 
   // ── 2. META (meta editável no Perfil, em reais, convertida dinamicamente pela cotação do dia) ──
@@ -296,7 +300,8 @@ async function updateDashboard(cambio) {
   const hojeEl = document.getElementById('alloc-hoje');
   if (hojeEl) hojeEl.textContent = div6040.total > 0 ? `Hoje, sem o Bitcoin: ${div6040.brPct}% Brasil · ${div6040.intlPct}% Internacional` : '';
 
-  resumoParaIA = { inv, investedEur, totalEur, btcValueEur, docs: invDocs, ritmo };
+  resumoParaIA = invDocs ? { inv, investedEur, totalEur, btcValueEur, docs: invDocs, ritmo } : null;
+  salvarUltimosNumeros();
 
   // ── 7. EVOLUÇÃO (tendência ilustrativa a partir do total atual) ──
   renderEvolution(totalEur);
@@ -320,7 +325,7 @@ function setWalletCurrency(cur) {
 
 async function renderWallet(rate) {
   const list = document.getElementById('wallet-list');
-  if (!list) return;
+  if (!list || !portfolioLoaded || !cotacoesProntas) return;
   const items = [];
 
   document.querySelectorAll('.cur-btn').forEach(b => b.classList.toggle('active', b.dataset.cur === walletCurrency));
@@ -333,8 +338,8 @@ async function renderWallet(rate) {
   };
 
   // Custo de aquisição real por ativo (a partir dos aportes registrados)
-  const invDocs = await loadAportesForEvo();
-  const inv = computeInvested(invDocs, rate);
+  const invDocs = await loadAportesForEvo().catch(() => null); // null = histórico não carregou
+  const inv = invDocs ? computeInvested(invDocs, rate) : {};
 
   // Monta a linha de ganho/perda de um ativo com preço de mercado
   const plLine = (invested, current, sym) => {
@@ -387,7 +392,7 @@ async function renderWallet(rate) {
     items.push({
       icon: 'bitcoin', name: 'Bitcoin', type: 'Cripto · informal', cat: 'btc', eur: currentVal !== null ? currentVal : invested,
       val: currentVal !== null ? showVal(currentVal, 'EUR') : showVal(invested, 'EUR') + ' investido',
-      meta: qty > 0 ? qty.toFixed(8) + ' BTC' + (currentVal !== null ? ' · cotação ao vivo' : ' · cotação indisponível')
+      meta: qty > 0 ? qty.toFixed(8) + ' BTC' + (currentVal === null ? ' · cotação indisponível' : btcAoVivo() ? ' · cotação ao vivo' : ' · última cotação')
             : 'aguardando cotação para converter',
       pl: currentVal !== null ? plLine(inv['Bitcoin'], currentVal, '€') : null
     });
@@ -439,7 +444,9 @@ async function renderWallet(rate) {
     const diff = currentTotal - investedTotal;
     const pct = investedTotal > 0 ? (diff / investedTotal) * 100 : 0;
     const sumVal = v => walletCurrency === 'BRL' ? 'R$' + fmtNum(v * rate) : '€' + fmtNum(v);
-    summaryEl.innerHTML = `
+    summaryEl.innerHTML = !invDocs ? `
+      <div class="ws-tile"><div class="ws-label">Vale hoje</div><div class="ws-value mval">${sumVal(currentTotal)}</div></div>
+      <div class="ws-tile"><div class="ws-label">Resultado (o histórico não carregou)</div><div class="ws-value">—</div></div>` : `
       <div class="ws-tile"><div class="ws-label">Do seu bolso</div><div class="ws-value mval">${sumVal(investedTotal)}</div></div>
       <div class="ws-tile"><div class="ws-label">Vale hoje</div><div class="ws-value mval">${sumVal(currentTotal)}</div></div>
       <div class="ws-tile"><div class="ws-label">Resultado</div><div class="ws-value mval ${diff >= 0 ? 'pl-pos' : 'pl-neg'}">${diff >= 0 ? '+' : '−'}${sumVal(Math.abs(diff))} (${diff >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(1).replace(".", ",")}%)</div></div>`;
@@ -462,9 +469,9 @@ async function renderWallet(rate) {
 
     divStats.innerHTML = `
       <div class="ws-tile"><div class="ws-label">Total recebido</div><div class="ws-value mval">R$${fmtNum(portfolioData.dividendos)}</div></div>
-      <div class="ws-tile"><div class="ws-label">Este mês</div><div class="ws-value mval">R$${fmtNum(esteMes)}</div></div>
+      <div class="ws-tile"><div class="ws-label">Este mês</div><div class="ws-value mval">${invDocs ? 'R$' + fmtNum(esteMes) : '—'}</div></div>
       <div class="ws-tile"><div class="ws-label">Próximo dividendo (estimado)</div><div class="ws-value mval">R$${fmtNum(estMensal)}</div></div>
-      <div class="ws-tile"><div class="ws-label">Yield on cost (a.a.)</div><div class="ws-value mval">${yoc.toFixed(1).replace('.', ',')}%</div></div>`;
+      <div class="ws-tile"><div class="ws-label">Yield on cost (a.a.)</div><div class="ws-value mval">${invDocs ? yoc.toFixed(1).replace('.', ',') + '%' : '—'}</div></div>`;
     const divNote = document.getElementById('div-note');
     if (divNote) {
       const partes = estimativas.filter(e => e.cotas > 0)
@@ -572,6 +579,7 @@ async function salvarConferencia() {
 
   const btn = document.getElementById('conf-save');
   btn.disabled = true;
+  if (!await carteiraPronta().catch(() => false)) { btn.disabled = false; return; }
   try {
     if (TEST_MODE) {
       mudancas.forEach((m, i) => {
@@ -643,7 +651,8 @@ function calcularLotesExitTax(docs, rate) {
 async function renderExitTax(rate) {
   const el = document.getElementById('tax-body');
   if (!el) return;
-  const docs = await loadAportesForEvo();
+  const docs = await loadAportesForEvo().catch(() => null);
+  if (!docs) { el.textContent = 'O histórico de aportes não carregou — estimativa indisponível agora.'; return; }
   const lotes = calcularLotesExitTax(docs, rate);
   if (!lotes.length) { el.textContent = 'Nenhuma compra de VWCE ou EUNA registrada ainda.'; return; }
 
@@ -749,9 +758,14 @@ async function renderEvolution(currentTotal) {
   const tagEl  = document.getElementById('evo-tag');
   const noteEl = document.querySelector('.evo-note');
 
-  const docs = await loadAportesForEvo();
+  const docs = await loadAportesForEvo().catch(() => null);
+  if (!docs) {
+    if (tagEl)  tagEl.textContent  = 'indisponível';
+    if (noteEl) noteEl.textContent = 'O histórico de aportes não carregou — o gráfico volta quando a conexão voltar.';
+    return;
+  }
 
-  if (docs && docs.length > 0) {
+  if (docs.length > 0) {
     // Dados reais: dinheiro do bolso acumulado mês a mês, em €.
     // - Caixinha fica fora: o dinheiro só conta quando vira a compra de um ativo
     //   (registros antigos de depósito nela são ignorados).

@@ -75,8 +75,6 @@ function toggleValuesVisibility() {
   localStorage.setItem('wf_values_hidden', valuesHidden ? '1' : '0');
   applyValuesVisibility();
 }
-let proxyAvailable = false;
-let proxyBase = 'http://localhost:3001'; // definido em checkProxy: /api no Vercel, localhost no PC
 // v2: chat único (assistente unificado). As conversas antigas dos 5 agentes ficam
 // nas chaves antigas do localStorage, não são migradas.
 const CHAT_STORE_KEY = TEST_MODE ? 'wf_chat_v2_test' : 'wf_chat_v2';
@@ -156,6 +154,7 @@ async function loadProfile() {
   try {
     const snap = await getDoc(doc(db, 'profile', 'main'));
     if (snap.exists()) profileData = { ...profileData, ...snap.data() };
+    perfilFresco = true;
   } catch (e) { console.error(e); }
 }
 
@@ -191,6 +190,12 @@ function atualizarTotalAporte() {
 }
 
 async function salvarPerfil() {
+  // Sem o perfil do Firebase, o formulário mostra valores antigos: salvar por cima apagaria os atuais
+  if (!perfilFresco) {
+    await carregarDados();
+    showToast(perfilFresco ? '⚠️ Seu perfil acabou de carregar — confira os campos e salve de novo' : '❌ Seu perfil não carregou — verifique a conexão. Nada foi salvo.');
+    return;
+  }
   const num = (id, fallback) => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? fallback : v; };
   const numMasked = (id, fallback) => { const v = parsePtBrNumber(document.getElementById(id).value); return isNaN(v) ? fallback : v; };
   const txt = (id, fallback) => { const v = document.getElementById(id).value.trim(); return v || fallback; };
@@ -343,7 +348,11 @@ function showPage(id) {
   const content = document.querySelector('.content');
   if (content) content.scrollTop = 0;
   if (id === 'agentes') initAgents();
-  if (id === 'aportar') { loadHistorico(); renderAporteGuide(); }
+  if (id === 'aportar') {
+    loadHistorico(); renderAporteGuide();
+    // Mostra na hora o que já está em memória; se passou de 5 min, relê tudo por trás (outro aparelho pode ter registrado algo)
+    if (Date.now() - _aportesEm > APORTES_VALIDADE) carregarDados();
+  }
   if (id === 'alertas') renderAlertas();
   if (id === 'config')  updateKeyStatus();
   if (id === 'perfil')  { preencherPerfil(); atualizarStatusPush(); }

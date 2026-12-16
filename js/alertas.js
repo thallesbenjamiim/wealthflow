@@ -7,7 +7,7 @@
 // ALERTAS
 // ─────────────────────────────────────────
 async function renderAlertas() {
-  const docs = await loadAportesForEvo().catch(() => []);
+  const docs = await loadAportesForEvo().catch(() => null); // null = não carregou: sem os lembretes que dependem dele
   const hoje = new Date();
   const diaHoje = hoje.getDate();
   const mesKey = currentMonthKey();
@@ -20,7 +20,7 @@ async function renderAlertas() {
 
   // Aporte do mês — some quando houver aporte registrado no mês (regra única: ehAporte, em ativos.js)
   const aportouEsteMes = (docs || []).some(d => monthKeyOf(d.data) === mesKey && ehAporte(d));
-  if (diaHoje >= 26 && !aportouEsteMes) {
+  if (docs && diaHoje >= 26 && !aportouEsteMes) {
     lembretes.push({ type: 'amber', icon: 'calendar', title: 'Aporte do mês chegando', desc: `O aporte de €${profileData.aporteMensalEur} é sempre dia ${profileData.diaAporte} e ainda não há registro em ${hoje.toLocaleDateString('pt-BR', { month: 'long' })}.` });
   }
 
@@ -30,7 +30,7 @@ async function renderAlertas() {
   // O valor real costuma variar um pouco do estimado: o botão "Já registrei tudo" dispensa o aviso no mês
   let dispensado = null;
   try { dispensado = localStorage.getItem('wf_div_ok'); } catch {}
-  if (diaHoje >= 11 && dispensado !== mesKey) {
+  if (docs && diaHoje >= 11 && dispensado !== mesKey) {
     const fiis = ATIVOS_DIVIDENDOS.map(a => [a.id, a.key])
       .map(([nome, k]) => ({ nome, cotas: portfolioData[k + '_cotas'] || 0, porCota: divPerShare[k] || 0 }))
       .filter(f => f.cotas > 0 && f.porCota > 0);
@@ -57,6 +57,9 @@ async function renderAlertas() {
   if (primeiroDeemedDisposal) {
     const anoDD = primeiroDeemedDisposal.getFullYear();
     avisos.push({ type: 'blue', icon: 'calendar', title: `Deemed disposal — ${primeiroDeemedDisposal.toLocaleDateString('pt-BR')}`, desc: `Exit Tax 38% sobre VWCE e EUNA, 8 anos após cada compra. A partir de ${anoDD - 1}, planejar liquidez — veja a estimativa em Carteira → Exit Tax.` });
+  }
+  if (!docs) {
+    avisos.push({ type: 'blue', icon: 'info', title: 'Histórico de aportes indisponível', desc: 'Os lembretes do aporte e dos dividendos voltam quando ele carregar.' });
   }
   if (marketRates.selicEstimada) {
     avisos.push({ type: 'blue', icon: 'info', title: 'Selic do dia indisponível', desc: `O Banco Central não respondeu — o app está usando a estimativa ${selicLabel()} até o dado do dia voltar.` });

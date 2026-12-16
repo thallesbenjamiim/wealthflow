@@ -132,6 +132,7 @@ function waitForAuthUser() {
 }
 
 async function startApp() {
+  cotacoesIniciais = loadMarketData(); // dados públicos: não precisam esperar o login
   setupPinKeypad();
   maskThousandsInput(document.getElementById('f-valor'), 2);
   maskThousandsInput(document.getElementById('pf-renda'), 0);
@@ -161,41 +162,19 @@ if (document.readyState === 'loading') {
 // ─────────────────────────────────────────
 // INIT
 // ─────────────────────────────────────────
-async function checkProxy() {
-  // Ordem de busca: /api na mesma origem (deploy Vercel — funciona no celular),
-  // depois o server.js local (index.html aberto direto no PC).
-  const candidates = [];
-  if (location.protocol === 'http:' || location.protocol === 'https:') candidates.push(location.origin + '/api');
-  candidates.push('http://localhost:3001');
-  proxyAvailable = false;
-  for (const base of candidates) {
-    try {
-      const r = await fetch(base + '/health', { signal: AbortSignal.timeout(2500) });
-      const d = await r.json();
-      if (d.ok === true) { proxyAvailable = true; proxyBase = base; break; }
-    } catch(e) {}
-  }
-}
-
 async function init() {
   applyValuesVisibility();
   if (apiKey)    document.getElementById('apiKeyInput').value    = apiKey;
   if (geminiKey) document.getElementById('geminiKeyInput').value = geminiKey;
-  await checkProxy();
-  await loadMarketData();
-  const loadUserData = async () => {
-    await loadProfile();
-    refreshDerivedFromProfile();
-    await loadPortfolio();
-    renderAlertas();
-  };
-  if (window._dbReady) await loadUserData();
-  else window.addEventListener('dbready', loadUserData, { once: true });
+  // Primeiro os últimos números salvos neste aparelho; perfil, carteira, histórico e cotações chegam juntos por trás
+  restaurarUltimosNumeros();
+  if (_cotacoesEm && Date.now() - _cotacoesEm > 5 * 60 * 1000) cotacoesIniciais = loadMarketData(); // PIN digitado bem depois
+  const tudo = Promise.allSettled([cotacoesIniciais, carregarDados()]);
   // Notificação tocada (ex.: ?p=aportar) abre direto na página certa
   const paginaInicial = new URLSearchParams(location.search).get('p');
-  if (paginaInicial && pageTitles[paginaInicial]) {
-    showPage(paginaInicial);
-  }
+  if (paginaInicial && pageTitles[paginaInicial]) showPage(paginaInicial);
+  await tudo;
+  renderAlertas();
   // Inteligência embutida (fase 3): geradas 1x/dia e 1x/mês, com cache — custo mínimo
   loadDailyInsight();
   loadMonthlySummary();

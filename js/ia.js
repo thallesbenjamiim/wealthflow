@@ -17,7 +17,9 @@ async function loadDailyInsight() {
   const today = new Date().toISOString().slice(0, 10);
   const KEY = 'wf_daily_insight';
   // O que você registrou de verdade no mês (não o valor do plano) — quando muda, o insight é refeito
-  const mes = resumoAportesDoMes(await loadAportesForEvo().catch(() => []), currentMonthKey(), getRate());
+  const docs = await loadAportesForEvo().catch(() => null);
+  if (!docs) return; // sem o histórico, o insight diria que não houve aporte
+  const mes = resumoAportesDoMes(docs, currentMonthKey(), getRate());
   const aportesMes = mes.totalEur > 0
     ? `€${fmtNum(mes.totalEur)} (${mes.brPct}% Brasil / ${mes.intlPct}% Internacional)`
     : 'nenhum ainda';
@@ -60,7 +62,8 @@ async function loadMonthlySummary() {
     if (c && c.month === prevKey && c.text) { show(c.text); return; }
   } catch {}
 
-  const docs = await loadAportesForEvo();
+  const docs = await loadAportesForEvo().catch(() => null);
+  if (!docs) return;
   const doMes = (docs || []).filter(d => monthKeyOf(d.data) === prevKey);
   // Separa o que é aporte (regra única: ehAporte, em ativos.js) do resto — Bitcoin, dividendo e
   // Reserva. Depósitos antigos na Caixinha ficam fora: o dinheiro dela conta quando vira a compra de um ativo

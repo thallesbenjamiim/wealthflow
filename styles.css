@@ -241,6 +241,10 @@ a:hover { text-decoration: underline; }
 .hero-status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pos); }
 .hero-status.amber .hero-status-dot { background: var(--amber); }
 .hero-status.red .hero-status-dot { background: var(--red); }
+.hero-atualizacao { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.hero-atualizacao[hidden] { display: none; }
+.hero-atualizacao.erro { color: var(--amber); }
+.hero-atualizacao button { background: none; border: 1px solid var(--bdr2); border-radius: 6px; padding: 4px 10px; font: inherit; color: var(--txt); cursor: pointer; }
 .hero-foot { display: flex; gap: 40px; flex-wrap: wrap; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--bdr); }
 .hero-foot .mc-label { margin-bottom: 3px; }
 .hero-growth { font-size: 16px; font-weight: 600; color: var(--txt); }

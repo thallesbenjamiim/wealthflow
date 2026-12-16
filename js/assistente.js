@@ -4,26 +4,7 @@
 // ─────────────────────────────────────────
 // EVOLUÇÃO POR ATIVO
 // ─────────────────────────────────────────
-let _evoAportes = null;
 let _lastTotalEur = 0;
-
-async function loadAportesForEvo() {
-  // Em modo teste, os aportes de teste (só em memória) entram no gráfico junto com os do Firebase
-  const withTest = docs => TEST_MODE ? [...docs, ...testAportes.filter(d => d.tipo !== 'ajuste' && !d._excluido)] : docs;
-  if (_evoAportes) return withTest(_evoAportes);
-  const db = window._db;
-  if (!db) return withTest([]);
-  const { collection, getDocs, query, orderBy } = window._dbFns;
-  try {
-    const q = query(collection(db, 'aportes'), orderBy('timestamp', 'asc'));
-    const snap = await getDocs(q);
-    // Ajustes de conferência (valor 0) só corrigem a carteira — não são aporte de dinheiro
-    _evoAportes = snap.docs.map(d => d.data()).filter(d => d.tipo !== 'ajuste');
-    return withTest(_evoAportes);
-  } catch(e) {
-    return withTest([]);
-  }
-}
 
 function populateEvoFromPortfolio() {
   const sel = document.getElementById('evo-select');
@@ -138,7 +119,8 @@ async function onEvoChange() {
     renderEvolution(_lastTotalEur);
     return;
   }
-  const docs = await loadAportesForEvo();
+  const docs = await loadAportesForEvo().catch(() => null);
+  if (!docs) { showToast('❌ O histórico de aportes não carregou'); return; }
   renderEvoForAsset(val, docs);
 }
 

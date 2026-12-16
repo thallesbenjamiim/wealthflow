@@ -15,9 +15,13 @@
 <meta name="apple-mobile-web-app-title" content="WealthFlow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<!-- A fonte não segura a abertura: entra quando chegar -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
-<!-- Firebase -->
+<!-- Firebase (modulepreload: baixa tudo junto em vez de um arquivo por vez) -->
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js">
 <script type="module" src="js/firebase.js"></script>
 
 <link rel="stylesheet" href="styles.css">
@@ -205,6 +209,7 @@
               <span id="hero-status-text">Carregando…</span>
             </div>
           </div>
+          <div class="hero-atualizacao" id="hero-atualizacao" role="status" hidden></div>
           <div class="hero-foot">
             <div>
               <div class="mc-label">Resultado</div>
@@ -647,6 +652,7 @@
 <script src="js/ativos.js"></script>
 <script src="js/core.js"></script>
 <script src="js/mercado.js"></script>
+<script src="js/dados.js"></script>
 <script src="js/carteira.js"></script>
 <script src="js/ia.js"></script>
 <script src="js/alertas.js"></script>
