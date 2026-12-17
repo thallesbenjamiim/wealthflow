@@ -64,6 +64,7 @@
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><rect x="3" y="12" width="5" height="9"/><rect x="10" y="7" width="5" height="14"/><rect x="17" y="3" width="5" height="18"/></symbol>
   <symbol id="i-pie" viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
@@ -103,6 +104,17 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- Janela de confirmação do app (substitui o confirm() do navegador) -->
+<div class="modal-backdrop" id="pos-modal" onclick="if(event.target===this)fecharPosicoes()" hidden>
+  <div class="modal pos-caixa" role="dialog" aria-modal="true" aria-labelledby="pos-titulo">
+    <div class="modal-title" id="pos-titulo">Confira antes de enviar</div>
+    <div class="pos-previa"><img id="pos-img" class="mval" alt=""></div>
+    <button class="btn btn-primary btn-block" id="pos-enviar" onclick="enviarPosicoes()">Enviar imagem</button>
+    <div class="pos-acoes">
+      <button class="btn btn-secondary" onclick="copiarPosicoes()">Copiar como texto</button>
+      <button class="btn btn-ghost" onclick="fecharPosicoes()">Fechar</button>
+    </div>
+  </div>
+</div>
 <div class="modal-backdrop" id="modal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-title" id="modal-title"></div>
@@ -321,7 +333,8 @@
           </div>
           <div class="wallet-summary" id="wallet-summary"></div>
           <div class="wallet-list" id="wallet-list"></div>
-          <button class="btn btn-secondary btn-block" id="analyzeBtn" onclick="analyzePortfolio()" style="margin-top:16px"><svg class="i"><use href="#i-search"/></svg> Analisar carteira com IA</button>
+          <button class="btn btn-primary btn-block" id="posBtn" onclick="abrirPosicoes()" style="margin-top:16px"><svg class="i"><use href="#i-share"/></svg> Enviar posições</button>
+          <button class="btn btn-secondary btn-block" id="analyzeBtn" onclick="analyzePortfolio()" style="margin-top:8px"><svg class="i"><use href="#i-search"/></svg> Analisar carteira com IA</button>
         </div>
         <div class="card wallet-card" id="analysis-card" style="display:none">
           <div class="section-title">Análise da carteira <span class="stag" id="analysis-date"></span></div>
@@ -648,6 +661,7 @@
 <script src="js/carteira.js"></script>
 <script src="js/evolucao.js"></script>
 <script src="js/dividendos.js"></script>
+<script src="js/posicoes.js"></script>
 <script src="js/ia.js"></script>
 <script src="js/alertas.js"></script>
 <script src="js/aportes.js"></script>

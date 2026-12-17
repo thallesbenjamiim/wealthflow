@@ -653,6 +653,10 @@ input[type="date"].form-input::-webkit-date-and-time-value { text-align: left; }
 /* ── MODAL ── */
 .modal-backdrop { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 20px; animation: fadeIn .15s ease; }
 .modal { width: 100%; max-width: 420px; background: var(--surf); border: 1px solid var(--bdr2); border-radius: var(--r-lg); padding: 22px; box-shadow: var(--shadow-pop); }
+.pos-caixa { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); padding: 18px; }
+.pos-previa { overflow-y: auto; min-height: 0; border-radius: var(--r-sm); margin-bottom: 14px; }
+.pos-previa img { display: block; width: 100%; }
+.pos-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .modal-title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
 .modal-text { font-size: 14px; color: var(--txt2); line-height: 1.6; white-space: pre-line; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
